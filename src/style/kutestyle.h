@@ -24,9 +24,6 @@ public:
     void unpolish(QWidget *widget) override;
     void polish(QPalette &palette) override;
 
-protected:
-    bool eventFilter(QObject *obj, QEvent *event) override;
-
     void drawPrimitive(PrimitiveElement element,
                        const QStyleOption *option,
                        QPainter *painter,
@@ -56,6 +53,9 @@ protected:
                            const QSize &size,
                            const QWidget *widget = nullptr) const override;
 
+protected:
+    bool eventFilter(QObject *obj, QEvent *event) override;
+
 private:
     QColor accentColor(const QPalette &pal) const;
     QColor borderColor(const QPalette &pal, qreal focusAmt, qreal hoverAmt, bool enabled) const;
@@ -66,6 +66,8 @@ private:
     TextureEngine m_texture;
     KdeDecorationColors m_decorations;
     mutable KuteAnimator m_animator;
+    bool m_singleClick = false;
+    bool m_reducedMotion = false;
 };
 
 class KuteProxyStyle : public QProxyStyle, public StyleInstance {

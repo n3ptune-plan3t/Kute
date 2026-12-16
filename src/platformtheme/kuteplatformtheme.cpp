@@ -24,8 +24,10 @@
 #ifdef KUTE_HAS_DBUS
 #include <QDBusArgument>
 #include <QDBusConnection>
-#include <QDBusInterface>
-#include <QDBusReply>
+#include <QDBusMessage>
+#include <QDBusPendingCall>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 #include <QDBusVariant>
 #endif
 
@@ -92,7 +94,6 @@ KutePlatformTheme::KutePlatformTheme()
 
     if (QGuiApplication::desktopSettingsAware()) {
         readSettings();
-        queryPortalStartupSettings();
 
         if (!m_isIgnored && m_settings.customPalette
             && KdeColorScheme::isKdeColorSchemeFile(m_settings.colorSchemePath)) {
@@ -113,7 +114,7 @@ KutePlatformTheme::KutePlatformTheme()
     if (QCoreApplication *app = QCoreApplication::instance()) {
         app->installEventFilter(this);
     }
-    qCDebug(lcKute) << "Initialized Kute v2 platform theme";
+    qCDebug(lcKute) << "Initialized Kute platform theme" << KUTE_VERSION;
 }
 
 KutePlatformTheme::~KutePlatformTheme() = default;
@@ -158,70 +159,138 @@ void KutePlatformTheme::configureQuickControlsStyle()
 #endif
 }
 
-void KutePlatformTheme::queryPortalStartupSettings()
+QString KutePlatformTheme::effectiveIconFallbackTheme() const
+{
+    const QString fb = m_settings.iconFallbackTheme;
+    if (m_palette.has_value() && KdeColorScheme::isDarkPalette(*m_palette)) {
+        if (fb.isEmpty() || fb.compare(QStringLiteral("breeze"), Qt::CaseInsensitive) == 0) {
+            return QStringLiteral("breeze-dark");
+        }
+    }
+    return fb;
+}
+
+void KutePlatformTheme::ensureDialogTheme() const
+{
+    if (m_dialogThemeLoaded || m_isIgnored) {
+        return;
+    }
+    m_dialogThemeLoaded = true;
+
+    const QString dlg = m_settings.standardDialogs;
+    if (dlg.isEmpty() || dlg == QStringLiteral("default")) {
+        return;
+    }
+
+    // Prevent recursive deadlock when running inside xdg-desktop-portal-kde itself
+    const QString appName = QCoreApplication::instance() ? QCoreApplication::applicationName() : QString();
+    if (dlg.contains(QStringLiteral("portal"), Qt::CaseInsensitive)
+        && appName.contains(QStringLiteral("xdg-desktop-portal"), Qt::CaseInsensitive)) {
+        return;
+    }
+
+    const QStringList keys = QPlatformThemeFactory::keys();
+    if (keys.contains(dlg)) {
+        m_dialogTheme.reset(QPlatformThemeFactory::create(dlg));
+    }
+}
+
+void KutePlatformTheme::queryPortalStartupSettingsAsync()
 {
 #ifdef KUTE_HAS_DBUS
     QDBusConnection bus = QDBusConnection::sessionBus();
     if (!bus.isConnected()) {
         return;
     }
-    QDBusInterface portal(
+
+    // Single non-blocking ReadAll call eliminates synchronous D-Bus startup latency/deadlocks
+    QDBusMessage msg = QDBusMessage::createMethodCall(
         QStringLiteral("org.freedesktop.portal.Desktop"),
         QStringLiteral("/org/freedesktop/portal/desktop"),
         QStringLiteral("org.freedesktop.portal.Settings"),
-        bus
+        QStringLiteral("ReadAll")
     );
-    if (!portal.isValid()) {
-        return;
-    }
+    msg << QStringList{QStringLiteral("org.freedesktop.appearance")};
 
-    auto readPortal = [&](const QString &key) -> QVariant {
-        QDBusReply<QDBusVariant> rep = portal.call(
-            QStringLiteral("ReadOne"),
-            QStringLiteral("org.freedesktop.appearance"),
-            key
-        );
-        if (rep.isValid()) {
-            return rep.value().variant();
+    QDBusPendingCall call = bus.asyncCall(msg);
+    auto *watcher = new QDBusPendingCallWatcher(call, this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+        w->deleteLater();
+        const QDBusMessage reply = w->reply();
+        if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
+            return;
         }
-        // Fallback for older xdg-desktop-portal (< 1.18) returning nested QDBusVariant
-        QDBusReply<QDBusVariant> legacy = portal.call(
-            QStringLiteral("Read"),
-            QStringLiteral("org.freedesktop.appearance"),
-            key
-        );
-        if (legacy.isValid()) {
-            const QVariant outer = legacy.value().variant();
-            return outer.canConvert<QDBusVariant>() ? outer.value<QDBusVariant>().variant() : outer;
+
+        const QVariant arg0 = reply.arguments().at(0);
+        if (!arg0.canConvert<QDBusArgument>()) {
+            return;
         }
-        return QVariant();
-    };
+
+        bool themeChanged = false;
+        bool accentChanged = false;
+        const auto outerMap = arg0.value<QDBusArgument>();
+        outerMap.beginMap();
+        while (!outerMap.atEnd()) {
+            QString ns;
+            QVariantMap entries;
+            outerMap.beginMapEntry();
+            outerMap >> ns >> entries;
+            outerMap.endMapEntry();
+            if (ns != QStringLiteral("org.freedesktop.appearance")) {
+                continue;
+            }
+
+            auto unwrap = [](const QVariant &raw) -> QVariant {
+                return raw.canConvert<QDBusVariant>() ? raw.value<QDBusVariant>().variant() : raw;
+            };
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
-    const QVariant cs = readPortal(QStringLiteral("color-scheme"));
-    if (cs.isValid()) {
-        const uint val = cs.toUInt();
-        if (val == 1) m_portalColorScheme = Qt::ColorScheme::Dark;
-        else if (val == 2) m_portalColorScheme = Qt::ColorScheme::Light;
-    }
+            if (entries.contains(QStringLiteral("color-scheme"))) {
+                const uint val = unwrap(entries.value(QStringLiteral("color-scheme"))).toUInt();
+                const Qt::ColorScheme next = (val == 1) ? Qt::ColorScheme::Dark
+                                                        : (val == 2 ? Qt::ColorScheme::Light : Qt::ColorScheme::Unknown);
+                if (next != m_portalColorScheme) {
+                    m_portalColorScheme = next;
+                    themeChanged = true;
+                }
+            }
 #endif
-    const QVariant hc = readPortal(QStringLiteral("contrast"));
-    if (hc.isValid()) {
-        m_portalHighContrast = (hc.toUInt() == 1);
-    }
-    const QVariant rm = readPortal(QStringLiteral("reduced-motion"));
-    if (rm.isValid()) {
-        m_portalReducedMotion = (rm.toUInt() == 1);
-    }
-    const QVariant acc = readPortal(QStringLiteral("accent-color"));
-    if (acc.isValid()) {
-        m_portalAccentColor = parsePortalAccent(acc);
-    }
+            if (entries.contains(QStringLiteral("contrast"))) {
+                const bool hc = (unwrap(entries.value(QStringLiteral("contrast"))).toUInt() == 1);
+                if (hc != m_portalHighContrast) {
+                    m_portalHighContrast = hc;
+                    themeChanged = true;
+                }
+            }
+            if (entries.contains(QStringLiteral("reduced-motion"))) {
+                const bool rm = (unwrap(entries.value(QStringLiteral("reduced-motion"))).toUInt() == 1);
+                if (rm != m_portalReducedMotion) {
+                    m_portalReducedMotion = rm;
+                    themeChanged = true;
+                }
+            }
+            if (entries.contains(QStringLiteral("accent-color"))) {
+                const QColor acc = parsePortalAccent(unwrap(entries.value(QStringLiteral("accent-color"))));
+                if (acc.isValid() && acc != m_portalAccentColor) {
+                    m_portalAccentColor = acc;
+                    accentChanged = true;
+                }
+            }
+        }
+        outerMap.endMap();
+
+        if (accentChanged) {
+            scheduleReload();
+        } else if (themeChanged) {
+            QWindowSystemInterface::handleThemeChange();
+        }
+    });
 #endif
 }
 
 bool KutePlatformTheme::usePlatformNativeDialog(DialogType type) const
 {
+    ensureDialogTheme();
     if (m_dialogTheme) {
         return m_dialogTheme->usePlatformNativeDialog(type);
     }
@@ -230,6 +299,7 @@ bool KutePlatformTheme::usePlatformNativeDialog(DialogType type) const
 
 QPlatformDialogHelper *KutePlatformTheme::createPlatformDialogHelper(DialogType type) const
 {
+    ensureDialogTheme();
     if (m_dialogTheme) {
         return m_dialogTheme->createPlatformDialogHelper(type);
     }
@@ -284,11 +354,13 @@ QVariant KutePlatformTheme::themeHint(ThemeHint hint) const
             return m_settings.iconTheme;
         }
         break;
-    case SystemIconFallbackThemeName:
-        if (!m_settings.iconFallbackTheme.isEmpty()) {
-            return m_settings.iconFallbackTheme;
+    case SystemIconFallbackThemeName: {
+        const QString fb = effectiveIconFallbackTheme();
+        if (!fb.isEmpty()) {
+            return fb;
         }
         break;
+    }
     case IconThemeSearchPaths:
         return Config::iconThemeSearchPaths();
     case CursorFlashTime:
@@ -470,14 +542,6 @@ void KutePlatformTheme::readSettings()
 #endif
     }
 
-    if (!m_initialized && !m_settings.standardDialogs.isEmpty()
-        && m_settings.standardDialogs != QStringLiteral("default")) {
-        const QStringList keys = QPlatformThemeFactory::keys();
-        if (keys.contains(m_settings.standardDialogs)) {
-            m_dialogTheme.reset(QPlatformThemeFactory::create(m_settings.standardDialogs));
-        }
-    }
-
     const QFont sysFont = QGenericUnixTheme::font(SystemFont) ? *QGenericUnixTheme::font(SystemFont) : QFont();
     const QFont fixFont = QGenericUnixTheme::font(FixedFont) ? *QGenericUnixTheme::font(FixedFont) : QFont(QStringLiteral("monospace"));
 
@@ -513,8 +577,9 @@ void KutePlatformTheme::applySettings()
     if (!m_settings.iconTheme.isEmpty()) {
         QIcon::setThemeName(m_settings.iconTheme);
     }
-    if (!m_settings.iconFallbackTheme.isEmpty()) {
-        QIcon::setFallbackThemeName(m_settings.iconFallbackTheme);
+    const QString fb = effectiveIconFallbackTheme();
+    if (!fb.isEmpty()) {
+        QIcon::setFallbackThemeName(fb);
     }
 
     if (hasWidgets()) {
@@ -592,6 +657,8 @@ void KutePlatformTheme::setupWatchersAndDbus()
             this,
             SLOT(onKdeGlobalSettingsChanged(int,int))
         );
+
+        queryPortalStartupSettingsAsync();
     }
 #endif
 }

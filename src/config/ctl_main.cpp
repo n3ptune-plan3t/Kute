@@ -7,6 +7,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLibraryInfo>
 #include <QStandardPaths>
 #include <QTextStream>
 
@@ -17,7 +18,9 @@ static void printUsage(QTextStream &out)
     out << "kute-ctl " << KUTE_VERSION << " — Scriptable CLI for Kute\n\n"
         << "Usage:\n"
         << "  kute-ctl status\n"
+        << "  kute-ctl doctor\n"
         << "  kute-ctl list-schemes\n"
+        << "  kute-ctl apply-preset <osaka-jade-metal|frosted-minimal|high-contrast-paper>\n"
         << "  kute-ctl set-scheme <path-to-.colors-or-.conf>\n"
         << "  kute-ctl set-style <Kute|Fusion|Breeze|...>\n"
         << "  kute-ctl set-texture <none|paper_grain|brushed_metal|linen_weave|micro_dot|frosted_glass|custom_image> [opacity] [custom-path]\n"
@@ -25,6 +28,167 @@ static void printUsage(QTextStream &out)
         << "  kute-ctl generate-scheme --name <Name> --bg <#RRGGBB> --fg <#RRGGBB> --accent <#RRGGBB> [--view <#RRGGBB>] [--button <#RRGGBB>] [--out <file.colors>] [--apply]\n"
         << "  kute-ctl generate-scheme --from-json <palette.json> [--name <Name>] [--out <file.colors>] [--apply]\n"
         << "  kute-ctl sync-kde\n";
+}
+
+static QString findSchemeByFileName(const QString &fileName)
+{
+    for (const QString &dir : Config::colorSchemeSearchPaths()) {
+        const QString candidate = dir + QLatin1Char('/') + fileName;
+        if (QFileInfo::exists(candidate)) {
+            return QFileInfo(candidate).canonicalFilePath();
+        }
+    }
+    return {};
+}
+
+static int runDoctor(QTextStream &out)
+{
+    out << "Kute " << KUTE_VERSION << " Diagnostics\n";
+    out << "----------------------------------------\n";
+
+    // 1. QT_QPA_PLATFORMTHEME
+    const QString platformTheme = qEnvironmentVariable("QT_QPA_PLATFORMTHEME");
+    if (platformTheme == QStringLiteral("kute")) {
+        out << "[OK]   QT_QPA_PLATFORMTHEME=kute\n";
+    } else if (platformTheme.isEmpty()) {
+        out << "[WARN] QT_QPA_PLATFORMTHEME is unset (run: export QT_QPA_PLATFORMTHEME=kute)\n";
+    } else {
+        out << "[WARN] QT_QPA_PLATFORMTHEME=" << platformTheme << " (expected: kute)\n";
+    }
+
+    // 2. Qt6 compiled vs runtime ABI
+    const QString compiledQt = QStringLiteral(QT_VERSION_STR);
+    const QString runtimeQt = QString::fromLatin1(qVersion());
+    if (compiledQt == runtimeQt) {
+        out << "[OK]   Qt6 ABI match: compiled=" << compiledQt << ", runtime=" << runtimeQt << "\n";
+    } else {
+        out << "[WARN] Qt6 version drift: compiled=" << compiledQt << ", runtime=" << runtimeQt
+            << " (rebuild Kute after Qt minor upgrades)\n";
+    }
+
+    // 3. Config file
+    const QString cfgPath = Config::configFile();
+    const ThemeSettings s = Config::load();
+    if (QFileInfo::exists(cfgPath)) {
+        out << "[OK]   Config file: " << cfgPath << " (style=" << s.style << ")\n";
+    } else {
+        out << "[INFO] Config file not yet created (" << cfgPath << "); using defaults\n";
+    }
+
+    // 4. kdeglobals sync state
+    const QString kdeGlobals = Config::kdeGlobalsFile();
+    if (QFileInfo::exists(kdeGlobals)) {
+        QFile f(kdeGlobals);
+        QString content;
+        if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            content = QString::fromUtf8(f.readAll());
+        }
+        const bool hasWindowColors = content.contains(QStringLiteral("[Colors:Window]"));
+        const bool hasWidgetStyle = content.contains(QStringLiteral("widgetStyle="));
+        if (hasWindowColors && hasWidgetStyle) {
+            out << "[OK]   kdeglobals synced (" << kdeGlobals << " with [Colors:Window])\n";
+        } else {
+            out << "[WARN] kdeglobals missing full color groups (run: kute-ctl sync-kde)\n";
+        }
+    } else {
+        out << "[WARN] ~/.config/kdeglobals missing (run: kute-ctl sync-kde for Dolphin/Kirigami)\n";
+    }
+
+    // 5. QML QuickControls2 styles
+    const QString qmlDir = QLibraryInfo::path(QLibraryInfo::QmlImportsPath);
+    const bool hasUnion = QDir(qmlDir + QStringLiteral("/org/kde/union")).exists();
+    const bool hasDesktop = QDir(qmlDir + QStringLiteral("/org/kde/desktop")).exists();
+    out << "[INFO] QML styles: org.kde.union=" << (hasUnion ? "available" : "not installed")
+        << ", org.kde.desktop=" << (hasDesktop ? "available" : "not installed") << "\n";
+
+    // 6. Wayland session & CSD
+    const QString waylandDisplay = qEnvironmentVariable("WAYLAND_DISPLAY");
+    const QString waylandDeco = qEnvironmentVariable("QT_WAYLAND_DECORATION");
+    if (!waylandDisplay.isEmpty()) {
+        out << "[OK]   Wayland session active (WAYLAND_DISPLAY=" << waylandDisplay << ")\n";
+    } else {
+        out << "[INFO] WAYLAND_DISPLAY is unset (non-Wayland or headless session)\n";
+    }
+    out << "[INFO] QT_WAYLAND_DECORATION=" << (waylandDeco.isEmpty() ? QStringLiteral("(default)") : waylandDeco)
+        << " | KDE SingleClick=" << (KdeColorScheme::kdeSingleClick() ? "true" : "false")
+        << " | AnimFactor=" << KdeColorScheme::kdeAnimationDurationFactor() << "\n";
+
+    return 0;
+}
+
+static int applyPreset(const QString &presetName, QTextStream &out, QTextStream &err)
+{
+    ThemeSettings s = Config::load();
+    const QString p = presetName.toLower();
+
+    if (p == QStringLiteral("osaka-jade-metal")) {
+        s.style = QStringLiteral("Kute");
+        s.texture.type = TextureType::BrushedMetal;
+        s.texture.opacity = 0.14;
+        s.texture.scale = 1.0;
+        s.texture.cornerRadius = 7;
+        s.texture.blend = TextureBlend::SoftLight;
+        s.texture.windowAnchoredTiling = true;
+        s.texture.blurBehindMenus = true;
+        s.texture.menuOpacity = 0.90;
+        s.texture.blurBehindWindows = false;
+        s.texture.enableAnimations = true;
+        s.texture.animationDurationMs = 110;
+        s.highContrast = false;
+        const QString jade = findSchemeByFileName(QStringLiteral("OsakaJade.colors"));
+        if (!jade.isEmpty()) {
+            s.customPalette = true;
+            s.colorSchemePath = jade;
+        }
+    } else if (p == QStringLiteral("frosted-minimal")) {
+        s.style = QStringLiteral("Kute");
+        s.texture.type = TextureType::FrostedGlass;
+        s.texture.opacity = 0.10;
+        s.texture.scale = 1.0;
+        s.texture.cornerRadius = 8;
+        s.texture.blend = TextureBlend::SourceOver;
+        s.texture.windowAnchoredTiling = true;
+        s.texture.blurBehindMenus = true;
+        s.texture.menuOpacity = 0.86;
+        s.texture.blurBehindWindows = true;
+        s.texture.windowOpacity = 0.94;
+        s.texture.enableAnimations = true;
+        s.texture.animationDurationMs = 120;
+        s.highContrast = false;
+    } else if (p == QStringLiteral("high-contrast-paper")) {
+        s.style = QStringLiteral("Kute");
+        s.texture.type = TextureType::PaperGrain;
+        s.texture.opacity = 0.08;
+        s.texture.scale = 1.0;
+        s.texture.cornerRadius = 5;
+        s.texture.blend = TextureBlend::SoftLight;
+        s.texture.borderContrast = 1.35;
+        s.texture.windowAnchoredTiling = true;
+        s.texture.blurBehindMenus = false;
+        s.texture.blurBehindWindows = false;
+        s.texture.enableAnimations = true;
+        s.texture.animationDurationMs = 90;
+        s.highContrast = true;
+        const QString paper = findSchemeByFileName(QStringLiteral("WarmPaper.colors"));
+        if (!paper.isEmpty()) {
+            s.customPalette = true;
+            s.colorSchemePath = paper;
+        }
+    } else {
+        err << "Unknown preset: " << presetName
+            << "\nAvailable presets: osaka-jade-metal, frosted-minimal, high-contrast-paper\n";
+        return 1;
+    }
+
+    if (!Config::save(s)) {
+        err << "Failed to save config\n";
+        return 1;
+    }
+    if (s.syncKdeGlobals) {
+        KdeColorScheme::syncToKdeGlobals(s);
+    }
+    out << "Applied preset: " << p << "\n";
+    return 0;
 }
 
 int main(int argc, char *argv[])
@@ -43,6 +207,14 @@ int main(int argc, char *argv[])
     }
 
     const QString cmd = args.at(1);
+    if (cmd == QStringLiteral("doctor")) {
+        return runDoctor(out);
+    }
+
+    if (cmd == QStringLiteral("apply-preset") && args.size() >= 3) {
+        return applyPreset(args.at(2), out, err);
+    }
+
     if (cmd == QStringLiteral("status")) {
         const ThemeSettings s = Config::load();
         out << "Config file      : " << Config::configFile() << "\n"

@@ -36,6 +36,11 @@ target_compile_definitions(kute-common
         $<$<TARGET_EXISTS:KF6::ColorScheme>:KUTE_HAS_KF6_COLORSCHEME>
 )
 
+if(KUTE_ENABLE_DBUS AND TARGET Qt6::DBus)
+    target_link_libraries(kute-common PRIVATE Qt6::DBus)
+    target_compile_definitions(kute-common PRIVATE KUTE_HAS_DBUS)
+endif()
+
 install(TARGETS kute-common
     LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
 )

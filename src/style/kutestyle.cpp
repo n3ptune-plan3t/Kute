@@ -7,6 +7,8 @@
 #include <QCoreApplication>
 #include <QDial>
 #include <QDockWidget>
+#include <QEvent>
+#include <QFrame>
 #include <QGroupBox>
 #include <QLineEdit>
 #include <QLinearGradient>
@@ -24,7 +26,6 @@
 #include <QTabBar>
 #include <QToolBar>
 #include <QToolButton>
-#include <QEvent>
 #include <QWidget>
 #include <QWindow>
 #include <cmath>
@@ -50,6 +51,19 @@ inline QPainterPath roundedRectPath(const QRectF &r, qreal radius)
     const qreal clamped = qMin(radius, qMin(r.width(), r.height()) * 0.5);
     path.addRoundedRect(r, clamped, clamped);
     return path;
+}
+
+inline bool hasCustomStyleSheet(const QWidget *widget)
+{
+    for (const QWidget *w = widget; w; w = w->parentWidget()) {
+        if (!w->styleSheet().isEmpty()) {
+            return true;
+        }
+        if (w->isWindow()) {
+            break;
+        }
+    }
+    return false;
 }
 
 } // namespace
@@ -79,9 +93,10 @@ void KuteStyle::reloadSettings()
         KdeColorScheme::loadFromKdeGlobals(&m_decorations);
     }
 
-    const bool allowAnim = s.texture.enableAnimations
-                           && !s.reducedMotion
-                           && m_decorations.animationDurationFactor > 0.001;
+    m_singleClick = KdeColorScheme::kdeSingleClick();
+    m_reducedMotion = s.reducedMotion || qFuzzyIsNull(m_decorations.animationDurationFactor);
+
+    const bool allowAnim = s.texture.enableAnimations && !m_reducedMotion;
     m_animator.setEnabled(allowAnim);
     m_animator.setDurationMs(qRound(s.texture.animationDurationMs * m_decorations.animationDurationFactor));
     TextureEngine::clearCache();
@@ -90,7 +105,7 @@ void KuteStyle::reloadSettings()
 void KuteStyle::setTextureSettings(const TextureSettings &settings)
 {
     m_texture.setSettings(settings);
-    m_animator.setEnabled(settings.enableAnimations);
+    m_animator.setEnabled(settings.enableAnimations && !m_reducedMotion);
     m_animator.setDurationMs(settings.animationDurationMs);
 }
 
@@ -206,7 +221,12 @@ void KuteStyle::polish(QWidget *widget)
         widget->setAttribute(Qt::WA_Hover, true);
     }
 
-    // Opt menus/tooltips/windows into translucent backdrop + Wayland ext-background-effect-v1 blur
+    // Opt menus/tooltips/windows into translucent backdrop + Wayland ext-background-effect-v1 blur,
+    // while safely skipping widgets that carry custom QStyleSheetStyle overrides
+    if (hasCustomStyleSheet(widget)) {
+        return;
+    }
+
     bool wantBlur = false;
     int blurRadius = m_texture.settings().cornerRadius;
     if (m_texture.settings().blurBehindMenus && m_texture.settings().menuOpacity < 0.995) {
@@ -271,9 +291,9 @@ void KuteStyle::polish(QPalette &palette)
 }
 
 void KuteStyle::drawPrimitive(PrimitiveElement element,
-                                 const QStyleOption *option,
-                                 QPainter *painter,
-                                 const QWidget *widget) const
+                              const QStyleOption *option,
+                              QPainter *painter,
+                              const QWidget *widget) const
 {
     if (!option || !painter) {
         return;
@@ -385,6 +405,8 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
     }
 
     case PE_FrameLineEdit:
+    case PE_FrameStatusBarItem:
+        // Frameless per KDE HIG (no dated sunken 3D status bar boxes)
         return;
 
     case PE_Frame:
@@ -470,6 +492,46 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
             painter->drawLine(QPointF(r.left() + 5.0, cy), QPointF(r.right() - 5.0, cy));
         }
         painter->restore();
+        return;
+    }
+
+    case PE_IndicatorToolBarHandle: {
+        const QRectF r(option->rect);
+        const bool horiz = option->state & State_Horizontal;
+        QColor dot = mix(pal.color(QPalette::Window), pal.color(QPalette::WindowText), 0.32);
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing, true);
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(dot);
+        const QPointF c = r.center();
+        for (int i = -1; i <= 1; ++i) {
+            for (int j = -1; j <= 1; j += 2) {
+                const QPointF pt = horiz
+                                       ? QPointF(c.x() + j * 1.8, c.y() + i * 4.2)
+                                       : QPointF(c.x() + i * 4.2, c.y() + j * 1.8);
+                painter->drawEllipse(pt, 1.0, 1.0);
+            }
+        }
+        painter->restore();
+        return;
+    }
+
+    case PE_PanelItemViewRow: {
+        const auto *vopt = qstyleoption_cast<const QStyleOptionViewItem *>(option);
+        if (!vopt) {
+            break;
+        }
+        const bool selected = vopt->state & State_Selected;
+        const bool alt = vopt->features & QStyleOptionViewItem::Alternate;
+        if (selected) {
+            QColor fill = accentColor(pal);
+            if (!(vopt->state & State_Active)) {
+                fill = mix(fill, pal.color(QPalette::Window), 0.35);
+            }
+            painter->fillRect(vopt->rect, fill);
+        } else if (alt) {
+            painter->fillRect(vopt->rect, pal.color(QPalette::AlternateBase));
+        }
         return;
     }
 
@@ -595,9 +657,9 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
 }
 
 void KuteStyle::drawControl(ControlElement element,
-                               const QStyleOption *option,
-                               QPainter *painter,
-                               const QWidget *widget) const
+                            const QStyleOption *option,
+                            QPainter *painter,
+                            const QWidget *widget) const
 {
     if (!option || !painter) {
         return;
@@ -608,6 +670,30 @@ void KuteStyle::drawControl(ControlElement element,
     const qreal penW = TextureEngine::snappedHairlineWidth(painter, 1.0);
 
     switch (element) {
+    case CE_ShapedFrame: {
+        const auto *fopt = qstyleoption_cast<const QStyleOptionFrame *>(option);
+        if (!fopt) {
+            break;
+        }
+        if (fopt->frameShape == QFrame::HLine || fopt->frameShape == QFrame::VLine) {
+            const QRectF r(fopt->rect);
+            painter->save();
+            QColor lineCol = borderColor(pal, 0.0, 0.0, fopt->state & State_Enabled);
+            lineCol.setAlphaF(0.75);
+            painter->setPen(QPen(lineCol, penW));
+            if (fopt->frameShape == QFrame::HLine) {
+                const qreal cy = std::round(r.center().y()) + 0.5;
+                painter->drawLine(QPointF(r.left() + 4.0, cy), QPointF(r.right() - 4.0, cy));
+            } else {
+                const qreal cx = std::round(r.center().x()) + 0.5;
+                painter->drawLine(QPointF(cx, r.top() + 4.0), QPointF(cx, r.bottom() - 4.0));
+            }
+            painter->restore();
+            return;
+        }
+        break;
+    }
+
     case CE_TabBarTabShape: {
         const auto *tab = qstyleoption_cast<const QStyleOptionTab *>(option);
         if (!tab) break;
@@ -819,9 +905,9 @@ void KuteStyle::drawControl(ControlElement element,
 }
 
 void KuteStyle::drawComplexControl(ComplexControl control,
-                                      const QStyleOptionComplex *option,
-                                      QPainter *painter,
-                                      const QWidget *widget) const
+                                   const QStyleOptionComplex *option,
+                                   QPainter *painter,
+                                   const QWidget *widget) const
 {
     if (!option || !painter) {
         return;
@@ -833,6 +919,79 @@ void KuteStyle::drawComplexControl(ComplexControl control,
     const qreal penW = TextureEngine::snappedHairlineWidth(painter, 1.0);
 
     switch (control) {
+    case CC_ToolButton: {
+        const auto *tb = qstyleoption_cast<const QStyleOptionToolButton *>(option);
+        if (!tb) break;
+
+        const bool hasSplitMenu = (tb->features & QStyleOptionToolButton::MenuButtonPopup);
+        const bool hasPopupArrow = (tb->features & QStyleOptionToolButton::HasMenu)
+                                   && !(tb->features & QStyleOptionToolButton::MenuButtonPopup)
+                                   && (tb->features & QStyleOptionToolButton::PopupDelay);
+        const bool autoRaise = tb->state & State_AutoRaise;
+        const bool hovered = enabled && (tb->state & State_MouseOver);
+        const bool sunken = tb->state & (State_Sunken | State_On);
+        const qreal hoverAmt = m_animator.hoverProgress(widget, hovered);
+
+        const QRect buttonRect = subControlRect(CC_ToolButton, tb, SC_ToolButton, widget);
+        const QRect menuRect = subControlRect(CC_ToolButton, tb, SC_ToolButtonMenu, widget);
+
+        if (!autoRaise || hoverAmt > 0.01 || sunken) {
+            const QRectF r = TextureEngine::snappedRect(QRectF(tb->rect).adjusted(1.0, 1.0, -1.0, -1.0), painter);
+            const QPainterPath path = roundedRectPath(r, qMax(3.0, radius - 1.0));
+
+            QColor fill = pal.color(QPalette::Button);
+            if (sunken) {
+                fill = mix(fill, accentColor(pal), 0.24);
+            } else if (hoverAmt > 0.001) {
+                fill = mix(fill, pal.color(QPalette::ButtonText), 0.08 * hoverAmt);
+            }
+
+            painter->save();
+            painter->setRenderHint(QPainter::Antialiasing, true);
+            painter->fillPath(path, fill);
+            m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, 1.0, widget, &pal);
+            paintSpecularSheen(painter, r, path, sunken);
+
+            if (hasSplitMenu && menuRect.isValid()) {
+                if (hovered && (tb->activeSubControls & SC_ToolButtonMenu)) {
+                    painter->save();
+                    painter->setClipPath(path);
+                    painter->fillRect(menuRect, mix(fill, accentColor(pal), 0.16));
+                    painter->restore();
+                }
+                const qreal divX = (tb->direction == Qt::RightToLeft) ? menuRect.right() + 0.5 : menuRect.left() + 0.5;
+                QColor sep = borderColor(pal, 0.0, hoverAmt, enabled);
+                sep.setAlphaF(0.65);
+                painter->setPen(QPen(sep, penW));
+                painter->drawLine(QPointF(divX, r.top() + 4.0), QPointF(divX, r.bottom() - 4.0));
+            }
+
+            painter->setPen(QPen(borderColor(pal, (tb->state & State_HasFocus) ? 1.0 : 0.0, hoverAmt, enabled), penW));
+            painter->setBrush(Qt::NoBrush);
+            painter->drawPath(path);
+            painter->restore();
+        }
+
+        // Draw tool button label (icon + text) inside main button rect
+        QStyleOptionToolButton labelOpt = *tb;
+        labelOpt.rect = hasSplitMenu ? buttonRect : tb->rect;
+        if (hasPopupArrow) {
+            labelOpt.rect.adjust(0, 0, -10, 0);
+        }
+        drawControl(CE_ToolButtonLabel, &labelOpt, painter, widget);
+
+        // Draw split dropdown or popup indicator arrow
+        const QColor arrowCol = enabled ? pal.color(QPalette::ButtonText)
+                                        : pal.color(QPalette::Disabled, QPalette::ButtonText);
+        if (hasSplitMenu && menuRect.isValid()) {
+            drawArrowGlyph(painter, QRectF(menuRect), PE_IndicatorArrowDown, arrowCol);
+        } else if (hasPopupArrow) {
+            const QRectF arrowRect(tb->rect.right() - 12.0, tb->rect.center().y() - 4.0, 9.0, 9.0);
+            drawArrowGlyph(painter, arrowRect, PE_IndicatorArrowDown, arrowCol);
+        }
+        return;
+    }
+
     case CC_Slider: {
         const auto *sl = qstyleoption_cast<const QStyleOptionSlider *>(option);
         if (!sl) break;
@@ -1063,6 +1222,24 @@ int KuteStyle::pixelMetric(PixelMetric metric, const QStyleOption *option, const
         return 18;
     case PM_ButtonMargin:
         return 6;
+    case PM_LayoutHorizontalSpacing:
+    case PM_LayoutVerticalSpacing:
+        return 8;
+    case PM_LayoutLeftMargin:
+    case PM_LayoutTopMargin:
+    case PM_LayoutRightMargin:
+    case PM_LayoutBottomMargin:
+        return 10;
+    case PM_ButtonIconSize:
+    case PM_SmallIconSize:
+        return 16;
+    case PM_ToolBarIconSize:
+        return 22;
+    case PM_MenuHMargin:
+    case PM_MenuVMargin:
+        return 4;
+    case PM_MenuButtonIndicator:
+        return 14;
     case PM_TabBarTabVSpace:
         return 10;
     case PM_TabBarTabHSpace:
@@ -1083,15 +1260,31 @@ int KuteStyle::pixelMetric(PixelMetric metric, const QStyleOption *option, const
 }
 
 int KuteStyle::styleHint(StyleHint hint,
-                            const QStyleOption *option,
-                            const QWidget *widget,
-                            QStyleHintReturn *returnData) const
+                         const QStyleOption *option,
+                         const QWidget *widget,
+                         QStyleHintReturn *returnData) const
 {
     switch (hint) {
     case SH_ScrollBar_Transient:
         return m_texture.settings().slimScrollBars ? 1 : 0;
     case SH_ItemView_ActivateItemOnSingleClick:
-        return 0;
+        return m_singleClick ? 1 : 0;
+    case SH_ItemView_ShowDecorationSelected:
+        return 1;
+    case SH_Slider_AbsoluteSetButtons:
+        return int(Qt::LeftButton | Qt::MiddleButton);
+    case SH_Slider_PageSetButtons:
+        return int(Qt::RightButton);
+    case SH_Menu_SloppySubMenus:
+        return 1;
+    case SH_MenuBar_MouseTracking:
+        return 1;
+    case SH_Menu_SubMenuPopupDelay:
+        return 96;
+    case SH_Widget_Animation_Duration:
+        return m_reducedMotion ? 0 : m_texture.settings().animationDurationMs;
+    case SH_FocusFrame_AboveWidget:
+        return 1;
     case SH_EtchDisabledText:
         return 0;
     case SH_DialogButtonBox_ButtonsHaveIcons:
@@ -1103,16 +1296,27 @@ int KuteStyle::styleHint(StyleHint hint,
 }
 
 QSize KuteStyle::sizeFromContents(ContentsType type,
-                                     const QStyleOption *option,
-                                     const QSize &size,
-                                     const QWidget *widget) const
+                                  const QStyleOption *option,
+                                  const QSize &size,
+                                  const QWidget *widget) const
 {
     QSize sz = QProxyStyle::sizeFromContents(type, option, size, widget);
     if (type == CT_PushButton) {
-        sz.setHeight(qMax(sz.height(), 30));
-        sz.setWidth(sz.width() + 8);
+        sz.setHeight(qMax(sz.height(), 32));
+        sz.setWidth(sz.width() + 10);
+        if (const auto *btn = qstyleoption_cast<const QStyleOptionButton *>(option)) {
+            if (!btn->text.isEmpty() && !(btn->features & QStyleOptionButton::Flat)) {
+                sz.setWidth(qMax(sz.width(), 80));
+            }
+        }
     } else if (type == CT_ComboBox || type == CT_LineEdit || type == CT_SpinBox) {
-        sz.setHeight(qMax(sz.height(), 30));
+        sz.setHeight(qMax(sz.height(), 32));
+    } else if (type == CT_MenuItem) {
+        if (const auto *mi = qstyleoption_cast<const QStyleOptionMenuItem *>(option)) {
+            if (mi->menuItemType != QStyleOptionMenuItem::Separator) {
+                sz.setHeight(qMax(sz.height(), 28));
+            }
+        }
     }
     return sz;
 }
@@ -1151,11 +1355,10 @@ void KuteProxyStyle::reloadSettings()
         } else {
             created = QStyleFactory::create(target);
         }
-        if (!created) {
-            created = new KuteStyle();
+        if (created) {
+            setBaseStyle(created);
+            m_activeStyleName = target;
         }
-        setBaseStyle(created);
-        m_activeStyleName = target;
     }
 }
 

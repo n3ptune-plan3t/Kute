@@ -4,6 +4,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
+#include <QMap>
 #include <QSettings>
 #include <QTextStream>
 #include <cmath>
@@ -14,11 +15,17 @@
 #include <KSharedConfig>
 #endif
 
+#ifdef KUTE_HAS_DBUS
+#include <QDBusConnection>
+#include <QDBusMessage>
+#endif
+
 namespace Kute {
 
 namespace {
 
 using IniSections = QHash<QString, QHash<QString, QString>>;
+using OrderedIniSections = QMap<QString, QMap<QString, QString>>;
 
 IniSections parseKdeIni(const QString &filePath)
 {
@@ -45,6 +52,73 @@ IniSections parseKdeIni(const QString &filePath)
         }
     }
     return sections;
+}
+
+OrderedIniSections parseKdeIniOrdered(const QString &filePath)
+{
+    OrderedIniSections sections;
+    QFile f(filePath);
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        return sections;
+    }
+
+    QString currentSection;
+    QTextStream in(&f);
+    while (!in.atEnd()) {
+        const QString line = in.readLine().trimmed();
+        if (line.isEmpty() || line.startsWith(QLatin1Char('#')) || line.startsWith(QLatin1Char(';'))) {
+            continue;
+        }
+        if (line.startsWith(QLatin1Char('[')) && line.endsWith(QLatin1Char(']'))) {
+            currentSection = line.mid(1, line.size() - 2).trimmed();
+            continue;
+        }
+        const int eq = line.indexOf(QLatin1Char('='));
+        if (eq > 0 && !currentSection.isEmpty()) {
+            sections[currentSection].insert(line.left(eq).trimmed(), line.mid(eq + 1).trimmed());
+        }
+    }
+    return sections;
+}
+
+bool writeKdeIniOrdered(const QString &filePath, const OrderedIniSections &sections)
+{
+    QDir().mkpath(QFileInfo(filePath).absolutePath());
+    QFile f(filePath);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)) {
+        return false;
+    }
+    QTextStream out(&f);
+    bool first = true;
+    for (auto sit = sections.cbegin(); sit != sections.cend(); ++sit) {
+        if (!first) {
+            out << "\n";
+        }
+        first = false;
+        out << "[" << sit.key() << "]\n";
+        for (auto kit = sit.value().cbegin(); kit != sit.value().cend(); ++kit) {
+            out << kit.key() << "=" << kit.value() << "\n";
+        }
+    }
+    return f.flush();
+}
+
+const QStringList &kdeColorSyncGroups()
+{
+    static const QStringList groups = {
+        QStringLiteral("ColorEffects:Disabled"),
+        QStringLiteral("ColorEffects:Inactive"),
+        QStringLiteral("Colors:Button"),
+        QStringLiteral("Colors:Complementary"),
+        QStringLiteral("Colors:Header"),
+        QStringLiteral("Colors:Header][Inactive"),
+        QStringLiteral("Colors:Selection"),
+        QStringLiteral("Colors:Tooltip"),
+        QStringLiteral("Colors:View"),
+        QStringLiteral("Colors:Window"),
+        QStringLiteral("WM")
+    };
+    return groups;
 }
 
 QColor parseKdeColor(const QString &raw, const QColor &fallback = QColor())
@@ -350,6 +424,21 @@ qreal KdeColorScheme::kdeAnimationDurationFactor()
     return ok ? qMax(0.0, f) : 1.0;
 }
 
+bool KdeColorScheme::kdeSingleClick()
+{
+    const QString path = Config::kdeGlobalsFile();
+    if (!QFileInfo::exists(path)) {
+        return false;
+    }
+    const IniSections sec = parseKdeIni(path);
+    const QString val = sec.value(QStringLiteral("KDE")).value(QStringLiteral("SingleClick"));
+    if (val.isEmpty()) {
+        return false;
+    }
+    return val.compare(QStringLiteral("true"), Qt::CaseInsensitive) == 0
+           || val == QStringLiteral("1");
+}
+
 std::optional<QPalette> KdeColorScheme::loadPalette(const QString &filePath,
                                                     KdeDecorationColors *outDecorations)
 {
@@ -512,11 +601,48 @@ bool KdeColorScheme::generateSchemeFile(const DynamicPaletteSpec &spec, const QS
     return true;
 }
 
+void KdeColorScheme::notifyKdeAppsChanged()
+{
+#ifdef KUTE_HAS_DBUS
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) {
+        return;
+    }
+
+    // 0 = PaletteChanged in KGlobalSettings::ChangeType
+    QDBusMessage paletteSig = QDBusMessage::createSignal(
+        QStringLiteral("/KGlobalSettings"),
+        QStringLiteral("org.kde.KGlobalSettings"),
+        QStringLiteral("notifyChange")
+    );
+    paletteSig << 0 << 0;
+    bus.send(paletteSig);
+
+    // 0 = KIconLoader::Desktop (triggers full icon cache reload in Kirigami/KIO apps)
+    QDBusMessage iconSig = QDBusMessage::createSignal(
+        QStringLiteral("/KIconLoader"),
+        QStringLiteral("org.kde.KIconLoader"),
+        QStringLiteral("iconChanged")
+    );
+    iconSig << 0;
+    bus.send(iconSig);
+#endif
+}
+
 bool KdeColorScheme::syncToKdeGlobals(const ThemeSettings &settings)
 {
     if (!settings.syncKdeGlobals) {
         return false;
     }
+
+    const bool hasKdeColors = settings.customPalette
+                              && isKdeColorSchemeFile(settings.colorSchemePath)
+                              && QFileInfo::exists(settings.colorSchemePath);
+    const OrderedIniSections schemeSections = hasKdeColors
+                                                  ? parseKdeIniOrdered(settings.colorSchemePath)
+                                                  : OrderedIniSections();
+
+    bool ok = false;
 
 #if defined(KUTE_HAS_KF6_CONFIG)
     auto cfg = KSharedConfig::openConfig(QStringLiteral("kdeglobals"));
@@ -528,9 +654,20 @@ bool KdeColorScheme::syncToKdeGlobals(const ThemeSettings &settings)
         KConfigGroup icons(cfg, QStringLiteral("Icons"));
         icons.writeEntry(QStringLiteral("Theme"), settings.iconTheme);
     }
-    if (settings.customPalette && isKdeColorSchemeFile(settings.colorSchemePath)) {
+    if (hasKdeColors) {
         KConfigGroup gen(cfg, QStringLiteral("General"));
         gen.writeEntry(QStringLiteral("ColorScheme"), QFileInfo(settings.colorSchemePath).baseName());
+        for (const QString &groupName : kdeColorSyncGroups()) {
+            const auto sit = schemeSections.constFind(groupName);
+            if (sit == schemeSections.constEnd()) {
+                continue;
+            }
+            KConfigGroup dst(cfg, groupName);
+            dst.deleteGroup();
+            for (auto kit = sit->cbegin(); kit != sit->cend(); ++kit) {
+                dst.writeEntry(kit.key(), kit.value());
+            }
+        }
     }
     auto syncConfig = [](auto &c) -> bool {
         if constexpr (requires { c->syncNow(); }) {
@@ -539,28 +676,32 @@ bool KdeColorScheme::syncToKdeGlobals(const ThemeSettings &settings)
             return c->sync();
         }
     };
-    return syncConfig(cfg);
+    ok = syncConfig(cfg);
 #else
     const QString path = Config::kdeGlobalsFile();
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QSettings kdeIni(path, QSettings::IniFormat);
-    kdeIni.beginGroup(QStringLiteral("KDE"));
-    kdeIni.setValue(QStringLiteral("widgetStyle"), settings.style);
-    kdeIni.endGroup();
+    OrderedIniSections kdeIni = parseKdeIniOrdered(path);
 
+    kdeIni[QStringLiteral("KDE")].insert(QStringLiteral("widgetStyle"), settings.style);
     if (!settings.iconTheme.isEmpty()) {
-        kdeIni.beginGroup(QStringLiteral("Icons"));
-        kdeIni.setValue(QStringLiteral("Theme"), settings.iconTheme);
-        kdeIni.endGroup();
+        kdeIni[QStringLiteral("Icons")].insert(QStringLiteral("Theme"), settings.iconTheme);
     }
-    if (settings.customPalette && isKdeColorSchemeFile(settings.colorSchemePath)) {
-        kdeIni.beginGroup(QStringLiteral("General"));
-        kdeIni.setValue(QStringLiteral("ColorScheme"), QFileInfo(settings.colorSchemePath).baseName());
-        kdeIni.endGroup();
+    if (hasKdeColors) {
+        kdeIni[QStringLiteral("General")].insert(
+            QStringLiteral("ColorScheme"), QFileInfo(settings.colorSchemePath).baseName());
+        for (const QString &groupName : kdeColorSyncGroups()) {
+            const auto sit = schemeSections.constFind(groupName);
+            if (sit != schemeSections.constEnd()) {
+                kdeIni[groupName] = *sit;
+            }
+        }
     }
-    kdeIni.sync();
-    return kdeIni.status() == QSettings::NoError;
+    ok = writeKdeIniOrdered(path, kdeIni);
 #endif
+
+    if (ok) {
+        notifyKdeAppsChanged();
+    }
+    return ok;
 }
 
 bool KdeColorScheme::isDarkPalette(const QPalette &palette)

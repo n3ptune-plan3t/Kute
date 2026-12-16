@@ -1,4 +1,5 @@
 #include "svgcoloriconengine.h"
+#include "kdecolorscheme.h"
 
 #include <QDir>
 #include <QFile>
@@ -49,9 +50,13 @@ QString SvgColorIconEngine::resolveSvgPath(const QSize &targetSize) const
     if (m_iconName.isEmpty()) {
         return {};
     }
-    if (QFileInfo::exists(m_iconName) && m_iconName.endsWith(QStringLiteral(".svg"), Qt::CaseInsensitive)) {
+    if (QFileInfo::exists(m_iconName)
+        && (m_iconName.endsWith(QStringLiteral(".svg"), Qt::CaseInsensitive)
+            || m_iconName.endsWith(QStringLiteral(".svgz"), Qt::CaseInsensitive))) {
         return m_iconName;
     }
+
+    const bool dark = KdeColorScheme::isDarkPalette(QGuiApplication::palette());
 
     QStringList themes;
     if (!QIcon::themeName().isEmpty()) {
@@ -60,30 +65,41 @@ QString SvgColorIconEngine::resolveSvgPath(const QSize &targetSize) const
     if (!QIcon::fallbackThemeName().isEmpty()) {
         themes << QIcon::fallbackThemeName();
     }
-    themes << QStringLiteral("breeze-dark") << QStringLiteral("breeze") << QStringLiteral("hicolor");
+    if (dark) {
+        themes << QStringLiteral("breeze-dark") << QStringLiteral("breeze") << QStringLiteral("hicolor");
+    } else {
+        themes << QStringLiteral("breeze") << QStringLiteral("breeze-dark") << QStringLiteral("hicolor");
+    }
     themes.removeDuplicates();
 
     const int desired = qMax(targetSize.width(), targetSize.height());
     const QStringList subdirs = {
         desired <= 16 ? QStringLiteral("actions/16") : QStringLiteral("actions/22"),
         QStringLiteral("actions/24"),
+        QStringLiteral("actions/32"),
         QStringLiteral("actions/symbolic"),
-        QStringLiteral("status/22"),
+        desired <= 16 ? QStringLiteral("status/16") : QStringLiteral("status/22"),
         QStringLiteral("places/22"),
         QStringLiteral("devices/22"),
         QStringLiteral("categories/22"),
         QStringLiteral("apps/scalable"),
         QStringLiteral("scalable/actions"),
+        QStringLiteral("scalable/status"),
+        QStringLiteral("scalable/places"),
         QStringLiteral("scalable/apps")
     };
+
+    static const QStringList exts = {QStringLiteral(".svg"), QStringLiteral(".svgz")};
 
     for (const QString &searchPath : Config::iconThemeSearchPaths()) {
         for (const QString &theme : themes) {
             for (const QString &sub : subdirs) {
-                const QString candidate = QStringLiteral("%1/%2/%3/%4.svg")
-                                              .arg(searchPath, theme, sub, m_iconName);
-                if (QFileInfo::exists(candidate)) {
-                    return candidate;
+                for (const QString &ext : exts) {
+                    const QString candidate = QStringLiteral("%1/%2/%3/%4%5")
+                                                  .arg(searchPath, theme, sub, m_iconName, ext);
+                    if (QFileInfo::exists(candidate)) {
+                        return candidate;
+                    }
                 }
             }
         }
@@ -145,12 +161,14 @@ QPixmap SvgColorIconEngine::scaledPixmap(const QSize &size, QIcon::Mode mode, QI
     const QString svgPath = resolveSvgPath(size);
     if (!svgPath.isEmpty()) {
         const QPalette pal = QGuiApplication::palette();
-        const QString cacheKey = QStringLiteral("tqt_icon_%1_%2x%3_%4_%5_%6_%7")
+        const QString cacheKey = QStringLiteral("kute_icon_%1_%2x%3_%4_%5_%6_%7_%8_%9")
                                      .arg(svgPath)
                                      .arg(size.width())
                                      .arg(size.height())
                                      .arg(int(mode))
+                                     .arg(int(state))
                                      .arg(qRound(scale * 100))
+                                     .arg(pal.color(QPalette::Active, QPalette::Window).rgb(), 0, 16)
                                      .arg(pal.color(QPalette::Active, QPalette::WindowText).rgb(), 0, 16)
                                      .arg(pal.color(QPalette::Active, QPalette::Highlight).rgb(), 0, 16);
 
@@ -159,21 +177,30 @@ QPixmap SvgColorIconEngine::scaledPixmap(const QSize &size, QIcon::Mode mode, QI
             return cached;
         }
 
-        QFile f(svgPath);
-        if (f.open(QIODevice::ReadOnly)) {
-            const QByteArray patched = injectColorSchemeCss(f.readAll(), mode);
-            QSvgRenderer renderer(patched);
-            if (renderer.isValid()) {
-                QPixmap pm(qRound(size.width() * scale), qRound(size.height() * scale));
-                pm.setDevicePixelRatio(scale);
-                pm.fill(Qt::transparent);
-                QPainter p(&pm);
-                p.setRenderHint(QPainter::Antialiasing, true);
-                renderer.render(&p, QRectF(QPointF(0, 0), QSizeF(size)));
-                p.end();
-                QPixmapCache::insert(cacheKey, pm);
-                return pm;
+        const bool isCompressed = svgPath.endsWith(QStringLiteral(".svgz"), Qt::CaseInsensitive);
+        QSvgRenderer renderer;
+        if (isCompressed) {
+            renderer.load(svgPath);
+        } else {
+            QFile f(svgPath);
+            if (f.open(QIODevice::ReadOnly)) {
+                renderer.load(injectColorSchemeCss(f.readAll(), mode));
             }
+        }
+
+        if (renderer.isValid()) {
+            const QSize physSize(qMax(1, qRound(size.width() * scale)),
+                                 qMax(1, qRound(size.height() * scale)));
+            QPixmap pm(physSize);
+            pm.setDevicePixelRatio(scale);
+            pm.fill(Qt::transparent);
+            QPainter p(&pm);
+            p.setRenderHint(QPainter::Antialiasing, true);
+            p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+            renderer.render(&p, QRectF(QPointF(0, 0), QSizeF(size)));
+            p.end();
+            QPixmapCache::insert(cacheKey, pm);
+            return pm;
         }
     }
 #else

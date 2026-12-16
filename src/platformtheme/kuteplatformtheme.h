@@ -75,8 +75,10 @@ private slots:
 
 private:
     void readSettings();
-    void queryPortalStartupSettings();
+    void queryPortalStartupSettingsAsync();
+    void ensureDialogTheme() const;
     void configureQuickControlsStyle();
+    QString effectiveIconFallbackTheme() const;
     QString loadStyleSheets(const QStringList &paths) const;
     static bool hasWidgets();
     static QFont parseFontOrFallback(const QString &fontStr, const QFont &fallback);
@@ -106,7 +108,8 @@ private:
     std::optional<Qt::ColorScheme> m_requestedColorScheme;
 #endif
 
-    std::unique_ptr<QPlatformTheme> m_dialogTheme;
+    mutable std::unique_ptr<QPlatformTheme> m_dialogTheme;
+    mutable bool m_dialogThemeLoaded = false;
     std::unique_ptr<WaylandBlurManager> m_waylandBlur;
     QFileSystemWatcher *m_watcher = nullptr;
     QTimer m_reloadDebounce;
