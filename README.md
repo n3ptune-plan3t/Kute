@@ -1,24 +1,23 @@
-# Kute 0.0.3
+# Kute 0.0.4
 
-A modern, lightweight, **texture-capable alternative to `qt6ct` + Qt's `Fusion` style**, built from scratch for **Qt 6 (6.4–6.12+)**, **Wayland compositors** (`niri`, KWin 6.7+, COSMIC, Mutter, `scroll`), and deep **KDE Plasma 6.7+ / KF6** integration following the **KDE Human Interface Guidelines (HIG)**.
+A modern, lightweight, **texture-capable alternative to `qt6ct` + Qt's `Fusion` style**, built from scratch for **Qt 6 (6.4–6.12+)**, **Wayland compositors** (`niri`, KWin 6.7+, COSMIC, Mutter, `scroll`), and deep **KDE Plasma 6.7+ / KF6** integration unifying the **Apple HIG** and **KDE HIG**.
 
 ## Highlights
 
-1. **Zero-Latency Startup & Deadlock Prevention**
-   - **Lazy dialog theme initialization**: native dialog backends (`xdgdesktopportal`, `kde`, `gtk3`) are only instantiated on first dialog open—eliminating the 25-second synchronous D-Bus startup hang on Wayland compositors and preventing recursion inside `xdg-desktop-portal-kde`.
-   - **Non-blocking async XDG Portal query**: startup appearance settings (`color-scheme`, `accent-color`, `contrast`, `reduced-motion`) are fetched asynchronously via a single `ReadAll` call over D-Bus.
-2. **Full KDE / Kirigami / Dolphin Live Sync**
-   - `syncToKdeGlobals()` copies complete `[Colors:*]` and `[ColorEffects:*]` groups into `~/.config/kdeglobals` (without INI colon escaping) and broadcasts `/KGlobalSettings` `notifyChange(0, 0)` and `/KIconLoader` `iconChanged(0)` over session D-Bus so Dolphin, Kate, Okular, and Kirigami apps hot-reload immediately.
-   - Smart dark-mode icon fallback (`breeze-dark` when active palette is dark) and `.svg` / `.svgz` fractional-DPI icon rendering in `SvgColorIconEngine`.
-3. **Native Wayland Compositor Blur (`ext-background-effect-v1` + `org_kde_kwin_blur`)**
-   - Built-in Wayland protocol bindings generated via `wayland-scanner` inside `libkute.so`.
-   - Propagates `ENABLE_BLUR_BEHIND_HINT` and `KUTE_BLUR_CORNER_RADIUS` directly to `QWindow` handles, verifies compositor `blur` capability, handles `wl_surface` recreation across hide/show, and clips the `wl_region` with rounded-corner scanlines so blur never overflows behind rounded menus or tooltips.
-4. **Complete `KuteStyle` + KDE HIG UX Polish**
-   - Full widget rendering: `QPushButton`, `QToolButton` (with `MenuButtonPopup` split dropdowns), `QLineEdit`, `QComboBox`, `QSpinBox`, `QGroupBox`, `QDial`, `QMenuBar`, `QMenu` (translucent + corner-cleared + blurred), `QToolTip`, `QTabWidget`, `QHeaderView`, `QTableWidget` / `ItemViewRow` alternating tint, `PE_IndicatorBranch`, `QSplitter`, `QDockWidget`, frameless `QStatusBar` items, `QToolBar` dotted grips & separators, and crisp 1px `QFrame::HLine`/`VLine` hairlines.
-   - KDE HIG spacing & interaction hints: 8px layout grid, 22px toolbar icons, 32px minimum control hit targets, sloppy submenus (`SH_Menu_SloppySubMenus`), absolute slider track clicks (`SH_Slider_AbsoluteSetButtons`), full-row selection, KDE `SingleClick` sync, and safe `QStyleSheetStyle` coexistence.
-   - `KuteAnimator`: smooth hover/focus transitions with **zero background timers at idle**, automatically disabled when `reducedMotion` or KDE `AnimationDurationFactor == 0`.
+1. **Eye-Friendly Default Palettes (`KuteDark.colors` & `KuteLight.colors`)**
+   - Zero pure `#000000`/`#FFFFFF` halation and zero neon glare: calm graphite/slate surfaces for Dark mode and warm alabaster-paper surfaces for Light mode.
+   - Four clearly distinguishable Z-axis surface tiers (View, Window, Elevated Button/Card, Header/Tooltip), WCAG AA+ contrast (>= 4.5:1 across semantic/selection roles, >= 7:1 across primary text), and full `[Colors:Header]`, `[Colors:Complementary]`, `[ColorEffects:Disabled]`, `[ColorEffects:Inactive]`, and `[WM]` groups.
+2. **Apple HIG + KDE HIG Unified Craft (`KuteStyle`)**
+   - **Prominent Primary CTA vs. Secondary Controls**: default buttons use a calm accent fill with crisp `HighlightedText`, while dark-mode elevated controls get a subtle 1px inner top rim.
+   - **Soft Dual-Ring Focus Halo**: translucent outer focus halo around crisp accent borders for immediate keyboard-focus clarity without harsh outlines.
+   - **Real-World App Polish**: clean Apple-style grouped `QGroupBox` cards (border never overlaps title text, full checkable `SC_GroupBoxCheckBox` support), split-clip dual-color `QProgressBar` text readable across any percentage boundary, all 4 `QTabBar` orientations (`North`/`South`/`West`/`East`), crisp `PE_IndicatorHeaderArrow` sort indicators, compact `"..."` / `"+"` browse buttons, frameless inline `QLineEdit` support (for Dolphin/table cell renames), `CC_ToolButton` split dropdowns, frameless `QStatusBar` items, and safe `QStyleSheetStyle` coexistence.
+3. **Zero-Latency Startup & Full KDE Live Sync**
+   - Lazy `m_dialogTheme` initialization (prevents 25s synchronous portal startup hangs and `xdg-desktop-portal-kde` recursion) + non-blocking async XDG Portal `ReadAll`.
+   - `syncToKdeGlobals()` writes full KDE color groups into `~/.config/kdeglobals` without INI colon escaping and broadcasts `/KGlobalSettings` `notifyChange(0, 0)` + `/KIconLoader` `iconChanged(0)` over session D-Bus.
+4. **Native Wayland Compositor Blur (`ext-background-effect-v1` + `org_kde_kwin_blur`)**
+   - Propagates `ENABLE_BLUR_BEHIND_HINT` and `KUTE_BLUR_CORNER_RADIUS` directly to `QWindow` handles with rounded-corner scanline `wl_region` clipping so blur never bleeds past rounded menus or tooltips.
 5. **Optional Wayland CSD Decoration Plugin (`QT_WAYLAND_DECORATION=kute`)**
-   - Auto-built when `QtWaylandClient/private/qwaylandabstractdecoration_p.h` is installed; renders textured KDE-palette titlebars with live reload, window-button hint filtering, flush maximized geometry, top-edge resize, double-click maximize/restore, and right-click native compositor window menu.
+   - Textured KDE-palette titlebars with live reload, button hint filtering, flush maximized geometry, top-edge resize, double-click maximize/restore, and right-click native compositor window menu.
 
 ## Quick Build & Install
 
@@ -42,12 +41,11 @@ export QT_WAYLAND_DECORATION=kute
 ```bash
 kute-ctl doctor
 kute-ctl status
-kute-ctl apply-preset osaka-jade-metal   # or frosted-minimal, high-contrast-paper
+kute-ctl apply-preset kute-dark          # or kute-light, osaka-jade-metal, frosted-minimal, high-contrast-paper
 kute-ctl list-schemes
-kute-ctl set-scheme /usr/share/kute/colors/OsakaJade.colors
-kute-ctl set-texture brushed_metal 0.14
-kute-ctl set-blur menus on 0.90
-kute-ctl generate-scheme --name "Osaka Dynamic" --bg "#111c18" --fg "#d8e5de" --accent "#3e7e5f" --apply
+kute-ctl set-scheme /usr/share/kute/colors/KuteDark.colors
+kute-ctl set-texture paper_grain 0.06
+kute-ctl set-blur menus on 0.92
 kute-ctl generate-scheme --from-json ~/.cache/noctalia/palette.json --apply
 kute-ctl sync-kde
 ```

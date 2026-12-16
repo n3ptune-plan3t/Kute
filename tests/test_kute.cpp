@@ -32,8 +32,176 @@
 #include <QVBoxLayout>
 #include <QWindow>
 #include <QtTest>
+#include <cmath>
 
 using namespace Kute;
+
+namespace {
+
+qreal relLum(const QColor &c)
+{
+    auto lin = [](qreal ch) {
+        return ch <= 0.03928 ? ch / 12.92 : std::pow((ch + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+}
+
+qreal contrastRatio(const QColor &a, const QColor &b)
+{
+    const qreal l1 = relLum(a);
+    const qreal l2 = relLum(b);
+    return (qMax(l1, l2) + 0.05) / (qMin(l1, l2) + 0.05);
+}
+
+QPixmap renderShowcase(const QString &schemePath, const QString &titleText)
+{
+    const auto pal = KdeColorScheme::loadPalette(schemePath);
+    if (!pal.has_value()) {
+        return {};
+    }
+
+    auto *style = new KuteStyle();
+    TextureSettings ts;
+    ts.type = TextureType::PaperGrain;
+    ts.opacity = KdeColorScheme::isDarkPalette(*pal) ? 0.06 : 0.05;
+    ts.cornerRadius = 7;
+    ts.blend = TextureBlend::SoftLight;
+    ts.surfaceMask = SurfaceAll;
+    ts.windowAnchoredTiling = true;
+    ts.enableAnimations = false;
+    style->setTextureSettings(ts);
+
+    qApp->setStyle(style);
+    qApp->setPalette(*pal);
+
+    QWidget win;
+    win.setAutoFillBackground(true);
+    win.setPalette(*pal);
+    win.resize(640, 580);
+
+    auto *lay = new QVBoxLayout(&win);
+    lay->setContentsMargins(12, 10, 12, 10);
+    lay->setSpacing(8);
+
+    auto *menuBar = new QMenuBar(&win);
+    menuBar->addMenu(QStringLiteral("File"));
+    menuBar->addMenu(QStringLiteral("Appearance"));
+    menuBar->addMenu(QStringLiteral("Wayland"));
+    lay->addWidget(menuBar);
+
+    auto *toolBar = new QToolBar(&win);
+    toolBar->setMovable(true);
+    auto *splitBtn = new QToolButton(toolBar);
+    splitBtn->setText(QStringLiteral("Preset"));
+    splitBtn->setPopupMode(QToolButton::MenuButtonPopup);
+    auto *presetMenu = new QMenu(splitBtn);
+    presetMenu->addAction(QStringLiteral("Kute Dark"));
+    presetMenu->addAction(QStringLiteral("Kute Light"));
+    splitBtn->setMenu(presetMenu);
+    toolBar->addWidget(splitBtn);
+    toolBar->addSeparator();
+    toolBar->addAction(QStringLiteral("Sync KDE"));
+    toolBar->addAction(QStringLiteral("Doctor"));
+    lay->addWidget(toolBar);
+
+    auto *title = new QLabel(titleText, &win);
+    QFont tf = title->font();
+    tf.setBold(true);
+    tf.setPointSize(tf.pointSize() + 1);
+    title->setFont(tf);
+    lay->addWidget(title);
+
+    auto *divider = new QFrame(&win);
+    divider->setFrameShape(QFrame::HLine);
+    lay->addWidget(divider);
+
+    auto *tabs = new QTabWidget(&win);
+    auto *tab1 = new QWidget(tabs);
+    auto *t1Lay = new QVBoxLayout(tab1);
+
+    auto *editRow = new QHBoxLayout();
+    auto *edit = new QLineEdit(QStringLiteral("Calm eye-friendly surfaces + Apple & KDE HIG ergonomics"), tab1);
+    auto *browseBtn = new QPushButton(QStringLiteral("..."), tab1);
+    editRow->addWidget(edit, 1);
+    editRow->addWidget(browseBtn);
+    t1Lay->addLayout(editRow);
+
+    auto *row1 = new QHBoxLayout();
+    auto *combo = new QComboBox(tab1);
+    combo->addItems({QStringLiteral("Paper Grain"), QStringLiteral("Brushed Metal"), QStringLiteral("Frosted Glass")});
+    auto *spin = new QSpinBox(tab1);
+    spin->setRange(0, 100);
+    spin->setValue(50);
+    spin->setSuffix(QStringLiteral("%"));
+    auto *dial = new QDial(tab1);
+    dial->setRange(0, 100);
+    dial->setValue(50);
+    dial->setFixedSize(44, 44);
+    row1->addWidget(combo, 2);
+    row1->addWidget(spin, 1);
+    row1->addWidget(dial);
+    t1Lay->addLayout(row1);
+
+    auto *grp = new QGroupBox(QStringLiteral("Grouped Surface Controls"), tab1);
+    grp->setCheckable(true);
+    grp->setChecked(true);
+    auto *grpLay = new QVBoxLayout(grp);
+
+    auto *btnRow = new QHBoxLayout();
+    auto *b1 = new QPushButton(QStringLiteral("Secondary"), grp);
+    auto *b2 = new QPushButton(QStringLiteral("Primary Action"), grp);
+    b2->setDefault(true);
+    btnRow->addWidget(b1);
+    btnRow->addWidget(b2);
+    grpLay->addLayout(btnRow);
+
+    auto *chkRow = new QHBoxLayout();
+    auto *chk = new QCheckBox(QStringLiteral("Window-Anchored Texture"), grp);
+    chk->setChecked(true);
+    auto *rad = new QRadioButton(QStringLiteral("Rounded Wayland Blur"), grp);
+    rad->setChecked(true);
+    chkRow->addWidget(chk);
+    chkRow->addWidget(rad);
+    grpLay->addLayout(chkRow);
+
+    auto *slider = new QSlider(Qt::Horizontal, grp);
+    slider->setValue(50);
+    grpLay->addWidget(slider);
+
+    auto *prog = new QProgressBar(grp);
+    prog->setValue(50);
+    grpLay->addWidget(prog);
+
+    auto *table = new QTableWidget(2, 2, grp);
+    table->setAlternatingRowColors(true);
+    table->setHorizontalHeaderLabels({QStringLiteral("Surface"), QStringLiteral("Material")});
+    table->horizontalHeader()->setStretchLastSection(true);
+    table->verticalHeader()->setVisible(false);
+    table->setItem(0, 0, new QTableWidgetItem(QStringLiteral("Menus")));
+    table->setItem(0, 1, new QTableWidgetItem(QStringLiteral("Frosted Glass + Blur")));
+    table->setItem(1, 0, new QTableWidgetItem(QStringLiteral("Controls")));
+    table->setItem(1, 1, new QTableWidgetItem(QStringLiteral("Paper Grain + Top Rim")));
+    table->setSortingEnabled(true);
+    table->sortByColumn(0, Qt::AscendingOrder);
+    table->setFixedHeight(86);
+    grpLay->addWidget(table);
+
+    t1Lay->addWidget(grp);
+
+    tabs->addTab(tab1, QStringLiteral("Controls"));
+    tabs->addTab(new QWidget(tabs), QStringLiteral("Blur && Materials"));
+    lay->addWidget(tabs);
+
+    auto *statusBar = new QStatusBar(&win);
+    statusBar->showMessage(QStringLiteral("Ready — Kute 0.0.4 (Apple + KDE HIG, Eye-Friendly Default Palettes)"));
+    lay->addWidget(statusBar);
+
+    win.show();
+    QTest::qWait(25);
+    return win.grab();
+}
+
+} // namespace
 
 class TestKute : public QObject {
     Q_OBJECT
@@ -83,7 +251,6 @@ private slots:
         QCOMPARE(loadedMenu.type, TextureType::FrostedGlass);
         QVERIFY(qAbs(loadedMenu.opacity - 0.18) < 0.001);
 
-        // Verify [AppOverride_<app>] per-application override
         {
             QSettings raw(Config::configFile(), QSettings::IniFormat);
             raw.beginGroup(QStringLiteral("AppOverride_dolphin"));
@@ -97,6 +264,47 @@ private slots:
         QCOMPARE(dolphinSettings.texture.type, TextureType::LinenWeave);
         QCOMPARE(dolphinSettings.texture.blurBehindWindows, true);
         QCOMPARE(dolphinSettings.texture.cornerRadius, 4);
+    }
+
+    void testDefaultColorSchemesContrastAndHierarchy()
+    {
+        const QString darkPath = QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors");
+        const QString lightPath = QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteLight.colors");
+
+        KdeDecorationColors darkDeco, lightDeco;
+        const auto darkPal = KdeColorScheme::loadPalette(darkPath, &darkDeco);
+        const auto lightPal = KdeColorScheme::loadPalette(lightPath, &lightDeco);
+        QVERIFY(darkPal.has_value());
+        QVERIFY(lightPal.has_value());
+        QVERIFY(KdeColorScheme::isDarkPalette(*darkPal));
+        QVERIFY(!KdeColorScheme::isDarkPalette(*lightPal));
+
+        auto verifyScheme = [](const QPalette &p, const KdeDecorationColors &d) {
+            const QColor win = p.color(QPalette::Active, QPalette::Window);
+            const QColor view = p.color(QPalette::Active, QPalette::Base);
+            const QColor btn = p.color(QPalette::Active, QPalette::Button);
+            const QColor fg = p.color(QPalette::Active, QPalette::WindowText);
+            const QColor hl = p.color(QPalette::Active, QPalette::Highlight);
+            const QColor hlFg = p.color(QPalette::Active, QPalette::HighlightedText);
+
+            // Distinct surface tiers & no harsh pure black/white
+            QVERIFY(win != view && win != btn && view != btn);
+            QVERIFY(win != Qt::black && win != Qt::white);
+            QVERIFY(view != Qt::black && view != Qt::white);
+            QVERIFY(fg != Qt::black && fg != Qt::white);
+
+            // WCAG AA+ legibility across primary, selection, and semantic colors
+            QVERIFY(contrastRatio(fg, win) >= 7.0);
+            QVERIFY(contrastRatio(fg, view) >= 7.0);
+            QVERIFY(contrastRatio(fg, btn) >= 7.0);
+            QVERIFY(contrastRatio(hlFg, hl) >= 4.5);
+            QVERIFY(contrastRatio(d.positive, win) >= 4.5);
+            QVERIFY(contrastRatio(d.neutral, win) >= 4.5);
+            QVERIFY(contrastRatio(d.negative, win) >= 4.5);
+        };
+
+        verifyScheme(*darkPal, darkDeco);
+        verifyScheme(*lightPal, lightDeco);
     }
 
     void testKdeColorSchemeParserAndGenerator()
@@ -147,7 +355,7 @@ private slots:
         s.iconTheme = QStringLiteral("breeze-dark");
         s.customPalette = true;
         s.syncKdeGlobals = true;
-        s.colorSchemePath = QStringLiteral(KUTE_SOURCE_DIR "/data/colors/OsakaJade.colors");
+        s.colorSchemePath = QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors");
 
         QVERIFY(KdeColorScheme::syncToKdeGlobals(s));
 
@@ -161,11 +369,11 @@ private slots:
         QVERIFY(content.contains(QStringLiteral("[Colors:View]")));
         QVERIFY(content.contains(QStringLiteral("[Colors:Button]")));
         QVERIFY(content.contains(QStringLiteral("[Colors:Selection]")));
+        QVERIFY(content.contains(QStringLiteral("[Colors:Header]")));
         QVERIFY(content.contains(QStringLiteral("[ColorEffects:Disabled]")));
         QVERIFY(!content.contains(QStringLiteral("Colors%3AWindow")));
         QVERIFY(content.contains(QStringLiteral("widgetStyle=Kute")));
 
-        // Verify kdeSingleClick() default false and explicit true
         QCOMPARE(KdeColorScheme::kdeSingleClick(), false);
         QVERIFY(f.open(QIODevice::Append | QIODevice::Text));
         f.write("\n[KDE]\nSingleClick=true\n");
@@ -221,12 +429,10 @@ private slots:
 
     void testRoundedBlurRegionScanlines()
     {
-        // Radius 0 -> single full rectangle
         const QVector<QRect> flat = WaylandBlurManager::roundedBlurRegionRects(200, 120, 0);
         QCOMPARE(flat.size(), 1);
         QCOMPARE(flat.first(), QRect(0, 0, 200, 120));
 
-        // Radius 8 -> 8 top strips + 1 center body + 8 bottom strips = 17 rects
         const QVector<QRect> rounded = WaylandBlurManager::roundedBlurRegionRects(200, 120, 8);
         QCOMPARE(rounded.size(), 17);
         QVERIFY(rounded.first().left() > 0);
@@ -262,7 +468,6 @@ private slots:
         style->setTextureSettings(ts);
         qApp->setStyle(style);
 
-        // KDE HIG metrics & hints
         QCOMPARE(style->pixelMetric(QStyle::PM_LayoutHorizontalSpacing), 8);
         QCOMPARE(style->pixelMetric(QStyle::PM_LayoutVerticalSpacing), 8);
         QCOMPARE(style->pixelMetric(QStyle::PM_ToolBarIconSize), 22);
@@ -270,6 +475,17 @@ private slots:
         QCOMPARE(style->styleHint(QStyle::SH_ItemView_ShowDecorationSelected), 1);
         QCOMPARE(style->styleHint(QStyle::SH_Slider_AbsoluteSetButtons),
                  int(Qt::LeftButton | Qt::MiddleButton));
+
+        // Compact browse/symbol button must NOT be stretched to 80px, while labeled buttons meet 80px HIG min
+        QStyleOptionButton dotsOpt;
+        dotsOpt.text = QStringLiteral("...");
+        const QSize dotsSz = style->sizeFromContents(QStyle::CT_PushButton, &dotsOpt, QSize(18, 18));
+        QVERIFY(dotsSz.width() < 50);
+
+        QStyleOptionButton applyOpt;
+        applyOpt.text = QStringLiteral("Apply");
+        const QSize applySz = style->sizeFromContents(QStyle::CT_PushButton, &applyOpt, QSize(36, 18));
+        QVERIFY(applySz.width() >= 80);
 
         // Unstyled menu receives translucent backdrop + Wayland blur hints
         QMenu menu;
@@ -296,150 +512,26 @@ private slots:
         styledMenu.close();
     }
 
-    void testOffscreenStyleRenderV3()
+    void testOffscreenStyleRenderDarkAndLight()
     {
-        const QString jadePath = QStringLiteral(KUTE_SOURCE_DIR "/data/colors/OsakaJade.colors");
-        const auto pal = KdeColorScheme::loadPalette(jadePath);
-        QVERIFY(pal.has_value());
+        const QPixmap darkShot = renderShowcase(
+            QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors"),
+            QStringLiteral("Kute 0.0.4 — Kute Dark (Calm Graphite + Apple/KDE HIG)")
+        );
+        QVERIFY(!darkShot.isNull());
+        const QString darkOut = qEnvironmentVariable("KUTE_PREVIEW_DARK_OUT");
+        if (!darkOut.isEmpty()) {
+            QVERIFY(darkShot.save(darkOut));
+        }
 
-        auto *style = new KuteStyle();
-        TextureSettings ts;
-        ts.type = TextureType::BrushedMetal;
-        ts.opacity = 0.16;
-        ts.cornerRadius = 7;
-        ts.blend = TextureBlend::SoftLight;
-        ts.surfaceMask = SurfaceAll;
-        ts.windowAnchoredTiling = true;
-        ts.enableAnimations = false;
-        style->setTextureSettings(ts);
-
-        qApp->setStyle(style);
-        qApp->setPalette(*pal);
-
-        QWidget win;
-        win.setAutoFillBackground(true);
-        win.setPalette(*pal);
-        win.resize(640, 560);
-
-        auto *lay = new QVBoxLayout(&win);
-        lay->setContentsMargins(12, 10, 12, 10);
-        lay->setSpacing(8);
-
-        auto *menuBar = new QMenuBar(&win);
-        menuBar->addMenu(QStringLiteral("File"));
-        menuBar->addMenu(QStringLiteral("Appearance"));
-        menuBar->addMenu(QStringLiteral("Wayland"));
-        lay->addWidget(menuBar);
-
-        auto *toolBar = new QToolBar(&win);
-        toolBar->setMovable(true);
-        auto *splitBtn = new QToolButton(toolBar);
-        splitBtn->setText(QStringLiteral("Preset"));
-        splitBtn->setPopupMode(QToolButton::MenuButtonPopup);
-        auto *presetMenu = new QMenu(splitBtn);
-        presetMenu->addAction(QStringLiteral("Osaka Jade Metal"));
-        presetMenu->addAction(QStringLiteral("Frosted Minimal"));
-        splitBtn->setMenu(presetMenu);
-        toolBar->addWidget(splitBtn);
-        toolBar->addSeparator();
-        toolBar->addAction(QStringLiteral("Sync KDE"));
-        toolBar->addAction(QStringLiteral("Doctor"));
-        lay->addWidget(toolBar);
-
-        auto *title = new QLabel(QStringLiteral("Kute 0.0.3 — KDE HIG Polish + Window-Anchored Brushed Metal"), &win);
-        QFont tf = title->font();
-        tf.setBold(true);
-        tf.setPointSize(tf.pointSize() + 1);
-        title->setFont(tf);
-        lay->addWidget(title);
-
-        auto *divider = new QFrame(&win);
-        divider->setFrameShape(QFrame::HLine);
-        lay->addWidget(divider);
-
-        auto *tabs = new QTabWidget(&win);
-        auto *tab1 = new QWidget(tabs);
-        auto *t1Lay = new QVBoxLayout(tab1);
-
-        auto *edit = new QLineEdit(QStringLiteral("Lazy portal dialogs + full kdeglobals sync + HIG 8px grid"), tab1);
-        t1Lay->addWidget(edit);
-
-        auto *row1 = new QHBoxLayout();
-        auto *combo = new QComboBox(tab1);
-        combo->addItems({QStringLiteral("Brushed Metal"), QStringLiteral("Palette-Aware SVG"), QStringLiteral("Frosted Glass")});
-        auto *spin = new QSpinBox(tab1);
-        spin->setRange(0, 100);
-        spin->setValue(76);
-        spin->setSuffix(QStringLiteral("%"));
-        auto *dial = new QDial(tab1);
-        dial->setRange(0, 100);
-        dial->setValue(76);
-        dial->setFixedSize(44, 44);
-        row1->addWidget(combo, 2);
-        row1->addWidget(spin, 1);
-        row1->addWidget(dial);
-        t1Lay->addLayout(row1);
-
-        auto *grp = new QGroupBox(QStringLiteral("Kute HIG Surface Controls"), tab1);
-        auto *grpLay = new QVBoxLayout(grp);
-
-        auto *btnRow = new QHBoxLayout();
-        auto *b1 = new QPushButton(QStringLiteral("Secondary"), grp);
-        auto *b2 = new QPushButton(QStringLiteral("Primary Action"), grp);
-        b2->setDefault(true);
-        btnRow->addWidget(b1);
-        btnRow->addWidget(b2);
-        grpLay->addLayout(btnRow);
-
-        auto *chkRow = new QHBoxLayout();
-        auto *chk = new QCheckBox(QStringLiteral("Window-Anchored Texture"), grp);
-        chk->setChecked(true);
-        auto *rad = new QRadioButton(QStringLiteral("Rounded Wayland Blur"), grp);
-        rad->setChecked(true);
-        chkRow->addWidget(chk);
-        chkRow->addWidget(rad);
-        grpLay->addLayout(chkRow);
-
-        auto *slider = new QSlider(Qt::Horizontal, grp);
-        slider->setValue(76);
-        grpLay->addWidget(slider);
-
-        auto *prog = new QProgressBar(grp);
-        prog->setValue(76);
-        grpLay->addWidget(prog);
-
-        auto *table = new QTableWidget(2, 2, grp);
-        table->setAlternatingRowColors(true);
-        table->setHorizontalHeaderLabels({QStringLiteral("Surface"), QStringLiteral("Material")});
-        table->horizontalHeader()->setStretchLastSection(true);
-        table->verticalHeader()->setVisible(false);
-        table->setItem(0, 0, new QTableWidgetItem(QStringLiteral("Menus")));
-        table->setItem(0, 1, new QTableWidgetItem(QStringLiteral("Frosted Glass + Blur")));
-        table->setItem(1, 0, new QTableWidgetItem(QStringLiteral("Controls")));
-        table->setItem(1, 1, new QTableWidgetItem(QStringLiteral("Brushed Metal")));
-        table->setFixedHeight(86);
-        grpLay->addWidget(table);
-
-        t1Lay->addWidget(grp);
-
-        tabs->addTab(tab1, QStringLiteral("Controls"));
-        tabs->addTab(new QWidget(tabs), QStringLiteral("Blur && Materials"));
-        lay->addWidget(tabs);
-
-        auto *statusBar = new QStatusBar(&win);
-        statusBar->showMessage(QStringLiteral("Ready — Kute 0.0.3 (Zero-Latency Startup, KDE HIG, Live Sync)"));
-        lay->addWidget(statusBar);
-
-        win.show();
-        QTest::qWait(25);
-
-        const QPixmap shot = win.grab();
-        QVERIFY(!shot.isNull());
-        QCOMPARE(shot.size(), win.size());
-
-        const QString previewPath = qEnvironmentVariable("KUTE_PREVIEW_OUT");
-        if (!previewPath.isEmpty()) {
-            QVERIFY(shot.save(previewPath));
+        const QPixmap lightShot = renderShowcase(
+            QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteLight.colors"),
+            QStringLiteral("Kute 0.0.4 — Kute Light (Soft Alabaster + Apple/KDE HIG)")
+        );
+        QVERIFY(!lightShot.isNull());
+        const QString lightOut = qEnvironmentVariable("KUTE_PREVIEW_LIGHT_OUT");
+        if (!lightOut.isEmpty()) {
+            QVERIFY(lightShot.save(lightOut));
         }
     }
 };

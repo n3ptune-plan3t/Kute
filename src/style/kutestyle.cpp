@@ -126,15 +126,15 @@ QColor KuteStyle::accentColor(const QPalette &pal) const
 QColor KuteStyle::borderColor(const QPalette &pal, qreal focusAmt, qreal hoverAmt, bool enabled) const
 {
     if (!enabled) {
-        return mix(pal.color(QPalette::Window), pal.color(QPalette::WindowText), 0.14);
+        return mix(pal.color(QPalette::Window), pal.color(QPalette::WindowText), 0.13);
     }
     const bool dark = pal.color(QPalette::Window).lightnessF() < 0.5;
-    const qreal baseContrast = qBound(0.08, m_decorations.frameContrast * m_texture.settings().borderContrast, 0.48);
-    QColor base = mix(pal.color(QPalette::Window), pal.color(QPalette::WindowText), dark ? baseContrast * 0.9 : baseContrast);
+    const qreal baseContrast = qBound(0.08, m_decorations.frameContrast * m_texture.settings().borderContrast, 0.45);
+    QColor base = mix(pal.color(QPalette::Window), pal.color(QPalette::WindowText), dark ? baseContrast * 0.85 : baseContrast * 0.95);
 
     if (hoverAmt > 0.001) {
-        const QColor hovCol = m_decorations.hover.isValid() ? m_decorations.hover : accentColor(pal).lighter(115);
-        base = mix(base, hovCol, hoverAmt * 0.85);
+        const QColor hovCol = m_decorations.hover.isValid() ? m_decorations.hover : accentColor(pal).lighter(112);
+        base = mix(base, hovCol, hoverAmt * 0.72);
     }
     if (focusAmt > 0.001) {
         base = mix(base, accentColor(pal), focusAmt);
@@ -152,15 +152,44 @@ void KuteStyle::paintSpecularSheen(QPainter *painter, const QRectF &rect, const 
     painter->setClipPath(clip, Qt::IntersectClip);
     QLinearGradient g(rect.topLeft(), rect.bottomLeft());
     if (sunken) {
-        g.setColorAt(0.0, QColor(0, 0, 0, qRound(sheen * 255.0 * 1.4)));
+        g.setColorAt(0.0, QColor(0, 0, 0, qRound(sheen * 255.0 * 1.25)));
         g.setColorAt(0.45, QColor(0, 0, 0, 0));
-        g.setColorAt(1.0, QColor(255, 255, 255, qRound(sheen * 255.0 * 0.4)));
+        g.setColorAt(1.0, QColor(255, 255, 255, qRound(sheen * 255.0 * 0.35)));
     } else {
-        g.setColorAt(0.0, QColor(255, 255, 255, qRound(sheen * 255.0 * 1.3)));
+        g.setColorAt(0.0, QColor(255, 255, 255, qRound(sheen * 255.0 * 1.1)));
         g.setColorAt(0.5, QColor(255, 255, 255, 0));
-        g.setColorAt(1.0, QColor(0, 0, 0, qRound(sheen * 255.0 * 0.85)));
+        g.setColorAt(1.0, QColor(0, 0, 0, qRound(sheen * 255.0 * 0.70)));
     }
     painter->fillRect(rect, g);
+    painter->restore();
+}
+
+void KuteStyle::paintTopInnerHighlight(QPainter *painter, const QRectF &rect, const QPainterPath &clip, bool isDark) const
+{
+    // Apple HIG dark-mode Z-axis elevation cue: gentle 1px inner top-edge rim
+    if (!isDark || rect.height() < 12.0 || rect.width() < 12.0) {
+        return;
+    }
+    painter->save();
+    painter->setClipPath(clip, Qt::IntersectClip);
+    const qreal y = rect.top() + 1.0;
+    painter->setPen(QPen(QColor(255, 255, 255, 18), TextureEngine::snappedHairlineWidth(painter, 1.0)));
+    painter->drawLine(QPointF(rect.left() + 2.0, y), QPointF(rect.right() - 2.0, y));
+    painter->restore();
+}
+
+void KuteStyle::paintFocusHalo(QPainter *painter, const QPainterPath &path, const QPalette &pal, qreal focusAmt, qreal penW) const
+{
+    if (focusAmt <= 0.15) {
+        return;
+    }
+    QColor halo = accentColor(pal);
+    halo.setAlpha(qRound(64.0 * focusAmt));
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing, true);
+    painter->setPen(QPen(halo, penW * 3.0));
+    painter->setBrush(Qt::NoBrush);
+    painter->drawPath(path);
     painter->restore();
 }
 
@@ -304,6 +333,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
     const bool hovered = enabled && (option->state & State_MouseOver);
     const bool focused = enabled && (option->state & State_HasFocus);
     const bool sunken = option->state & (State_Sunken | State_On);
+    const bool isDark = pal.color(QPalette::Window).lightnessF() < 0.5;
     const qreal radius = m_texture.settings().cornerRadius;
     const qreal penW = TextureEngine::snappedHairlineWidth(painter, 1.0);
 
@@ -333,28 +363,37 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
             return;
         }
 
-        const QRectF r = TextureEngine::snappedRect(QRectF(option->rect).adjusted(1.0, 1.0, -1.0, -1.0), painter);
+        const QRectF r = TextureEngine::snappedRect(QRectF(option->rect).adjusted(1.5, 1.5, -1.5, -1.5), painter);
         const QPainterPath path = roundedRectPath(r, radius);
 
-        QColor fill = isDefault && enabled ? mix(pal.color(QPalette::Button), accentColor(pal), 0.28)
-                                           : pal.color(QPalette::Button);
+        // Apple HIG prominent primary CTA vs calm elevated secondary button
+        QColor fill = (isDefault && enabled)
+                          ? pal.color(QPalette::Highlight)
+                          : pal.color(QPalette::Button);
         if (sunken) {
-            fill = mix(fill, accentColor(pal), 0.24);
+            fill = isDefault ? mix(fill, Qt::black, 0.18) : mix(fill, accentColor(pal), 0.22);
         } else if (hoverAmt > 0.001) {
-            fill = mix(fill, pal.color(QPalette::ButtonText), 0.07 * hoverAmt);
+            fill = isDefault
+                       ? mix(fill, isDark ? Qt::white : Qt::black, 0.08 * hoverAmt)
+                       : mix(fill, pal.color(QPalette::ButtonText), 0.06 * hoverAmt);
         } else if (!enabled) {
-            fill = mix(fill, pal.color(QPalette::Window), 0.45);
+            fill = mix(pal.color(QPalette::Button), pal.color(QPalette::Window), 0.45);
         }
 
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, true);
+        paintFocusHalo(painter, path, pal, focusAmt, penW);
         painter->fillPath(path, fill);
-        m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, 1.15, widget, &pal);
+        m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, isDefault ? 0.95 : 1.1, widget, &pal);
         paintSpecularSheen(painter, r, path, sunken);
+        if (!sunken && enabled) {
+            paintTopInnerHighlight(painter, r, path, isDark);
+        }
 
-        const QColor border = isDefault && enabled ? accentColor(pal)
-                                                   : borderColor(pal, focusAmt, hoverAmt, enabled);
-        painter->setPen(QPen(border, focusAmt > 0.2 ? penW * 1.5 : penW));
+        const QColor border = (isDefault && enabled)
+                                  ? mix(fill, isDark ? Qt::white : Qt::black, 0.14)
+                                  : borderColor(pal, focusAmt, hoverAmt, enabled);
+        painter->setPen(QPen(border, focusAmt > 0.2 ? penW * 1.4 : penW));
         painter->setBrush(Qt::NoBrush);
         painter->drawPath(path);
         painter->restore();
@@ -370,9 +409,9 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         const QPainterPath path = roundedRectPath(r, qMax(3.0, radius - 1.0));
         QColor fill = pal.color(QPalette::Button);
         if (sunken) {
-            fill = mix(fill, accentColor(pal), 0.26);
+            fill = mix(fill, accentColor(pal), 0.24);
         } else if (hoverAmt > 0.001) {
-            fill = mix(fill, pal.color(QPalette::ButtonText), 0.08 * hoverAmt);
+            fill = mix(fill, pal.color(QPalette::ButtonText), 0.07 * hoverAmt);
         }
 
         painter->save();
@@ -380,6 +419,9 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         painter->fillPath(path, fill);
         m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, 1.0, widget, &pal);
         paintSpecularSheen(painter, r, path, sunken);
+        if (!sunken && enabled) {
+            paintTopInnerHighlight(painter, r, path, isDark);
+        }
         painter->setPen(QPen(borderColor(pal, focused ? 1.0 : 0.0, hoverAmt, enabled), penW));
         painter->drawPath(path);
         painter->restore();
@@ -387,18 +429,27 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
     }
 
     case PE_PanelLineEdit: {
-        const qreal hoverAmt = m_animator.hoverProgress(widget, hovered);
-        const qreal focusAmt = m_animator.focusProgress(widget, focused);
-        const QRectF r = TextureEngine::snappedRect(QRectF(option->rect), painter);
-        const QPainterPath path = roundedRectPath(r, qMax(3.0, radius - 1.0));
+        const auto *fopt = qstyleoption_cast<const QStyleOptionFrame *>(option);
+        const bool hasFrame = !fopt || fopt->lineWidth > 0;
         const QColor fill = enabled ? pal.color(QPalette::Base)
                                     : mix(pal.color(QPalette::Base), pal.color(QPalette::Window), 0.45);
+        if (!hasFrame) {
+            // Frameless inline editor (e.g. Dolphin file rename / table cell editor)
+            painter->fillRect(option->rect, fill);
+            return;
+        }
+
+        const qreal hoverAmt = m_animator.hoverProgress(widget, hovered);
+        const qreal focusAmt = m_animator.focusProgress(widget, focused);
+        const QRectF r = TextureEngine::snappedRect(QRectF(option->rect).adjusted(1.0, 1.0, -1.0, -1.0), painter);
+        const QPainterPath path = roundedRectPath(r, qMax(3.0, radius - 1.0));
 
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, true);
+        paintFocusHalo(painter, path, pal, focusAmt, penW);
         painter->fillPath(path, fill);
-        m_texture.paintSurfaceTexture(painter, r, SurfaceInputs, fill, path, 0.7, widget, &pal);
-        painter->setPen(QPen(borderColor(pal, focusAmt, hoverAmt, enabled), focusAmt > 0.2 ? penW * 1.6 : penW));
+        m_texture.paintSurfaceTexture(painter, r, SurfaceInputs, fill, path, 0.65, widget, &pal);
+        painter->setPen(QPen(borderColor(pal, focusAmt, hoverAmt, enabled), focusAmt > 0.2 ? penW * 1.4 : penW));
         painter->drawPath(path);
         painter->restore();
         return;
@@ -406,7 +457,6 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
 
     case PE_FrameLineEdit:
     case PE_FrameStatusBarItem:
-        // Frameless per KDE HIG (no dated sunken 3D status bar boxes)
         return;
 
     case PE_Frame:
@@ -445,7 +495,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         }
         painter->setRenderHint(QPainter::Antialiasing, true);
         painter->fillPath(path, bg);
-        m_texture.paintSurfaceTexture(painter, r, SurfaceMenus, bg, path, 1.15, widget, &pal);
+        m_texture.paintSurfaceTexture(painter, r, SurfaceMenus, bg, path, 1.1, widget, &pal);
         painter->setPen(QPen(borderColor(pal, 0.0, 0.0, true), penW));
         painter->drawPath(path);
         painter->restore();
@@ -498,7 +548,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
     case PE_IndicatorToolBarHandle: {
         const QRectF r(option->rect);
         const bool horiz = option->state & State_Horizontal;
-        QColor dot = mix(pal.color(QPalette::Window), pal.color(QPalette::WindowText), 0.32);
+        const QColor dot = mix(pal.color(QPalette::Window), pal.color(QPalette::WindowText), 0.30);
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, true);
         painter->setPen(Qt::NoPen);
@@ -516,6 +566,18 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         return;
     }
 
+    case PE_IndicatorHeaderArrow: {
+        const auto *hdr = qstyleoption_cast<const QStyleOptionHeader *>(option);
+        if (!hdr || hdr->sortIndicator == QStyleOptionHeader::None) {
+            return;
+        }
+        const PrimitiveElement dir = (hdr->sortIndicator == QStyleOptionHeader::SortUp)
+                                         ? PE_IndicatorArrowUp
+                                         : PE_IndicatorArrowDown;
+        drawArrowGlyph(painter, QRectF(hdr->rect), dir, pal.color(QPalette::WindowText));
+        return;
+    }
+
     case PE_PanelItemViewRow: {
         const auto *vopt = qstyleoption_cast<const QStyleOptionViewItem *>(option);
         if (!vopt) {
@@ -524,9 +586,9 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         const bool selected = vopt->state & State_Selected;
         const bool alt = vopt->features & QStyleOptionViewItem::Alternate;
         if (selected) {
-            QColor fill = accentColor(pal);
+            QColor fill = pal.color(QPalette::Highlight);
             if (!(vopt->state & State_Active)) {
-                fill = mix(fill, pal.color(QPalette::Window), 0.35);
+                fill = mix(fill, pal.color(QPalette::Window), 0.38);
             }
             painter->fillRect(vopt->rect, fill);
         } else if (alt) {
@@ -542,15 +604,16 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         }
         const QRectF r = QRectF(option->rect).adjusted(2.0, 1.0, -2.0, -1.0);
         const QPainterPath path = roundedRectPath(r, qMax(3.0, radius - 2.0));
-        QColor fill = selected ? accentColor(pal) : mix(pal.color(QPalette::Base), pal.color(QPalette::Text), 0.09);
+        QColor fill = selected ? pal.color(QPalette::Highlight)
+                               : mix(pal.color(QPalette::Base), pal.color(QPalette::Text), 0.08);
         if (selected && !(option->state & State_Active)) {
-            fill = mix(fill, pal.color(QPalette::Window), 0.35);
+            fill = mix(fill, pal.color(QPalette::Window), 0.38);
         }
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, true);
         painter->fillPath(path, fill);
         if (selected) {
-            m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, 0.85, widget, &pal);
+            m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, 0.8, widget, &pal);
         }
         painter->restore();
         return;
@@ -574,16 +637,17 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         const bool checked = option->state & State_On;
         const bool partial = option->state & State_NoChange;
         const qreal hoverAmt = m_animator.hoverProgress(widget, hovered);
-        const QColor acc = accentColor(pal);
+        const QColor acc = pal.color(QPalette::Highlight);
 
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, true);
+        paintFocusHalo(painter, path, pal, focused ? 1.0 : 0.0, penW);
         const QColor fill = (checked || partial) ? (enabled ? acc : mix(acc, pal.color(QPalette::Window), 0.5))
                                                  : pal.color(QPalette::Base);
         painter->fillPath(path, fill);
         m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, 0.7, widget, &pal);
         painter->setPen(QPen((checked || partial) ? acc : borderColor(pal, focused ? 1.0 : 0.0, hoverAmt, enabled),
-                             focused ? penW * 1.5 : penW * 1.1));
+                             focused ? penW * 1.4 : penW * 1.1));
         painter->drawPath(path);
 
         if (checked) {
@@ -607,13 +671,18 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         const QRectF r = TextureEngine::snappedRect(QRectF(option->rect).adjusted(1.0, 1.0, -1.0, -1.0), painter);
         const bool checked = option->state & State_On;
         const qreal hoverAmt = m_animator.hoverProgress(widget, hovered);
-        const QColor acc = accentColor(pal);
+        const QColor acc = pal.color(QPalette::Highlight);
 
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, true);
+        if (focused) {
+            QPainterPath ep;
+            ep.addEllipse(r);
+            paintFocusHalo(painter, ep, pal, 1.0, penW);
+        }
         painter->setBrush(checked ? acc : pal.color(QPalette::Base));
         painter->setPen(QPen(checked ? acc : borderColor(pal, focused ? 1.0 : 0.0, hoverAmt, enabled),
-                             focused ? penW * 1.5 : penW * 1.1));
+                             focused ? penW * 1.4 : penW * 1.1));
         painter->drawEllipse(r);
         if (checked) {
             painter->setPen(Qt::NoPen);
@@ -641,7 +710,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, true);
         QColor ring = accentColor(pal);
-        ring.setAlpha(185);
+        ring.setAlpha(175);
         painter->setPen(QPen(ring, penW * 1.25, Qt::SolidLine));
         painter->setBrush(Qt::NoBrush);
         painter->drawRoundedRect(r, qMax(2.0, radius - 2.0), qMax(2.0, radius - 2.0));
@@ -670,6 +739,20 @@ void KuteStyle::drawControl(ControlElement element,
     const qreal penW = TextureEngine::snappedHairlineWidth(painter, 1.0);
 
     switch (element) {
+    case CE_PushButtonLabel: {
+        const auto *btn = qstyleoption_cast<const QStyleOptionButton *>(option);
+        if (btn && (btn->features & QStyleOptionButton::DefaultButton)
+            && !(btn->features & QStyleOptionButton::Flat)
+            && (btn->state & State_Enabled)) {
+            // Crisp HighlightedText on prominent primary CTA button (Apple HIG)
+            QStyleOptionButton copy(*btn);
+            copy.palette.setColor(QPalette::ButtonText, pal.color(QPalette::HighlightedText));
+            QProxyStyle::drawControl(element, &copy, painter, widget);
+            return;
+        }
+        break;
+    }
+
     case CE_ShapedFrame: {
         const auto *fopt = qstyleoption_cast<const QStyleOptionFrame *>(option);
         if (!fopt) {
@@ -679,7 +762,7 @@ void KuteStyle::drawControl(ControlElement element,
             const QRectF r(fopt->rect);
             painter->save();
             QColor lineCol = borderColor(pal, 0.0, 0.0, fopt->state & State_Enabled);
-            lineCol.setAlphaF(0.75);
+            lineCol.setAlphaF(0.70);
             painter->setPen(QPen(lineCol, penW));
             if (fopt->frameShape == QFrame::HLine) {
                 const qreal cy = std::round(r.center().y()) + 0.5;
@@ -699,24 +782,41 @@ void KuteStyle::drawControl(ControlElement element,
         if (!tab) break;
         const bool selected = tab->state & State_Selected;
         const bool hovered = tab->state & State_MouseOver;
-        const QRectF r = TextureEngine::snappedRect(QRectF(tab->rect).adjusted(1.0, 2.0, -1.0, selected ? 0.0 : -1.0), painter);
+        const QRectF r = TextureEngine::snappedRect(QRectF(tab->rect).adjusted(1.0, 1.5, -1.0, -1.0), painter);
         const QPainterPath path = roundedRectPath(r, qMax(3.0, radius - 1.0));
 
         QColor fill = selected ? pal.color(QPalette::Base)
-                               : (hovered ? mix(pal.color(QPalette::Window), pal.color(QPalette::WindowText), 0.06)
-                                          : mix(pal.color(QPalette::Window), pal.color(QPalette::Dark), 0.12));
+                               : (hovered ? mix(pal.color(QPalette::Window), pal.color(QPalette::WindowText), 0.05)
+                                          : mix(pal.color(QPalette::Window), pal.color(QPalette::Button), 0.35));
 
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, true);
         painter->fillPath(path, fill);
-        m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, 1.0, widget, &pal);
-        painter->setPen(QPen(borderColor(pal, 0.0, hovered ? 1.0 : 0.0, true), penW));
+        m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, 0.9, widget, &pal);
+        painter->setPen(QPen(borderColor(pal, 0.0, hovered ? 0.9 : 0.0, true), penW));
         painter->drawPath(path);
 
         if (selected) {
             painter->setPen(Qt::NoPen);
             painter->setBrush(accentColor(pal));
-            const QRectF bar(r.left() + 4.0, r.top() + 1.0, qMax(0.0, r.width() - 8.0), 2.5);
+            QRectF bar;
+            switch (tab->shape) {
+            case QTabBar::RoundedSouth:
+            case QTabBar::TriangularSouth:
+                bar = QRectF(r.left() + 5.0, r.bottom() - 3.5, qMax(0.0, r.width() - 10.0), 2.5);
+                break;
+            case QTabBar::RoundedWest:
+            case QTabBar::TriangularWest:
+                bar = QRectF(r.left() + 1.0, r.top() + 5.0, 2.5, qMax(0.0, r.height() - 10.0));
+                break;
+            case QTabBar::RoundedEast:
+            case QTabBar::TriangularEast:
+                bar = QRectF(r.right() - 3.5, r.top() + 5.0, 2.5, qMax(0.0, r.height() - 10.0));
+                break;
+            default: // North
+                bar = QRectF(r.left() + 5.0, r.top() + 1.0, qMax(0.0, r.width() - 10.0), 2.5);
+                break;
+            }
             painter->drawRoundedRect(bar, 1.25, 1.25);
         }
         painter->restore();
@@ -730,7 +830,7 @@ void KuteStyle::drawControl(ControlElement element,
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, true);
         painter->fillPath(path, bg);
-        m_texture.paintSurfaceTexture(painter, r, SurfaceInputs, bg, path, 0.8, widget, &pal);
+        m_texture.paintSurfaceTexture(painter, r, SurfaceInputs, bg, path, 0.75, widget, &pal);
         painter->setPen(QPen(borderColor(pal, 0.0, 0.0, true), penW));
         painter->drawPath(path);
         painter->restore();
@@ -749,30 +849,65 @@ void KuteStyle::drawControl(ControlElement element,
         filled = visualRect(pb->direction, inner, filled); // RTL aware
         const QRectF r(filled);
         const QPainterPath path = roundedRectPath(r, qMax(2.0, radius - 1.0));
-        const QColor fill = accentColor(pal);
+        const QColor fill = pal.color(QPalette::Highlight);
 
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, true);
         painter->fillPath(path, fill);
-        m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, 1.25, widget, &pal);
+        m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, 1.0, widget, &pal);
         paintSpecularSheen(painter, r, path, false);
         painter->restore();
         return;
     }
 
-    case CE_HeaderSection: {
+    case CE_ProgressBarLabel: {
+        const auto *pb = qstyleoption_cast<const QStyleOptionProgressBar *>(option);
+        if (!pb || pb->text.isEmpty()) return;
+
+        const int range = pb->maximum - pb->minimum;
+        const qreal frac = (range > 0) ? qBound(0.0, qreal(pb->progress - pb->minimum) / range, 1.0) : 0.0;
+        const QRect inner = pb->rect.adjusted(2, 2, -2, -2);
+        QRect filled(inner.left(), inner.top(), qRound(inner.width() * frac), inner.height());
+        filled = visualRect(pb->direction, inner, filled);
+        const int align = Qt::AlignCenter | Qt::TextSingleLine;
+
+        // Split-clip text: HighlightedText over filled bar, WindowText over unfilled groove
+        painter->save();
+        painter->setClipRect(filled);
+        drawItemText(painter, pb->rect, align, pal, pb->state & State_Enabled, pb->text, QPalette::HighlightedText);
+        painter->restore();
+
+        painter->save();
+        QRegion unfilled(pb->rect);
+        unfilled -= filled;
+        painter->setClipRegion(unfilled);
+        drawItemText(painter, pb->rect, align, pal, pb->state & State_Enabled, pb->text, QPalette::WindowText);
+        painter->restore();
+        return;
+    }
+
+    case CE_HeaderSection:
+    case CE_HeaderEmptyArea: {
         const QRectF r(option->rect);
-        const bool hovered = option->state & State_MouseOver;
-        QColor fill = mix(pal.color(QPalette::Window), pal.color(QPalette::Button), 0.5);
-        if (hovered) {
-            fill = mix(fill, pal.color(QPalette::WindowText), 0.06);
+        const bool isHovered = (element == CE_HeaderSection)
+                               && (option->state & State_Enabled)
+                               && (option->state & State_MouseOver);
+        const bool isSunken = (element == CE_HeaderSection) && (option->state & State_Sunken);
+        QColor bg = mix(pal.color(QPalette::Window), pal.color(QPalette::Button), 0.50);
+        if (isSunken) {
+            bg = mix(bg, accentColor(pal), 0.16);
+        } else if (isHovered) {
+            bg = mix(bg, pal.color(QPalette::WindowText), 0.05);
         }
         painter->save();
-        painter->fillRect(r, fill);
-        m_texture.paintSurfaceTexture(painter, r, SurfaceToolbars, fill, QPainterPath(), 1.0, widget, &pal);
-        painter->setPen(QPen(borderColor(pal, 0.0, 0.0, true), penW));
+        painter->fillRect(r, bg);
+        m_texture.paintSurfaceTexture(painter, r, SurfaceToolbars, bg, QPainterPath(), 0.85, widget, &pal);
+        painter->setPen(QPen(borderColor(pal, 0.0, isHovered ? 0.45 : 0.0, true), penW));
         painter->drawLine(r.bottomLeft(), r.bottomRight());
-        painter->drawLine(r.topRight(), r.bottomRight());
+        if (element == CE_HeaderSection) {
+            const qreal edgeX = (option->direction == Qt::RightToLeft) ? r.left() : r.right();
+            painter->drawLine(QPointF(edgeX, r.top() + 4.0), QPointF(edgeX, r.bottom() - 4.0));
+        }
         painter->restore();
         return;
     }
@@ -793,8 +928,8 @@ void KuteStyle::drawControl(ControlElement element,
         if (active) {
             const QRectF r = QRectF(mi->rect).adjusted(2.0, 2.0, -2.0, -2.0);
             const QPainterPath path = roundedRectPath(r, qMax(3.0, radius - 2.0));
-            const QColor fill = sunken ? accentColor(pal)
-                                       : mix(pal.color(QPalette::Window), pal.color(QPalette::WindowText), 0.12);
+            const QColor fill = sunken ? pal.color(QPalette::Highlight)
+                                       : mix(pal.color(QPalette::Window), pal.color(QPalette::WindowText), 0.10);
             painter->save();
             painter->setRenderHint(QPainter::Antialiasing, true);
             painter->fillPath(path, fill);
@@ -821,11 +956,11 @@ void KuteStyle::drawControl(ControlElement element,
         if ((mi->state & State_Selected) && (mi->state & State_Enabled)) {
             const QRectF r = QRectF(mi->rect).adjusted(3.0, 1.0, -3.0, -1.0);
             const QPainterPath path = roundedRectPath(r, qMax(3.0, radius - 2.0));
-            const QColor hl = accentColor(pal);
+            const QColor hl = pal.color(QPalette::Highlight);
             painter->save();
             painter->setRenderHint(QPainter::Antialiasing, true);
             painter->fillPath(path, hl);
-            m_texture.paintSurfaceTexture(painter, r, SurfaceMenus, hl, path, 0.9, widget, &pal);
+            m_texture.paintSurfaceTexture(painter, r, SurfaceMenus, hl, path, 0.85, widget, &pal);
             painter->restore();
         }
         QStyleOptionMenuItem copy(*mi);
@@ -840,7 +975,7 @@ void KuteStyle::drawControl(ControlElement element,
         const QRectF r(option->rect);
         const bool horiz = option->state & State_Horizontal;
         const QColor dot = mix(pal.color(QPalette::Window), pal.color(QPalette::WindowText),
-                               (option->state & State_MouseOver) ? 0.50 : 0.26);
+                               (option->state & State_MouseOver) ? 0.48 : 0.25);
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, true);
         painter->setPen(Qt::NoPen);
@@ -874,29 +1009,6 @@ void KuteStyle::drawControl(ControlElement element,
         return;
     }
 
-    case CE_HeaderEmptyArea: {
-        const QRectF r(option->rect);
-        const bool isHovered = (option->state & State_Enabled) && (option->state & State_MouseOver);
-        const bool isSunken = option->state & State_Sunken;
-        QColor bg = mix(pal.color(QPalette::Window), pal.color(QPalette::Button), 0.55);
-        if (isSunken) {
-            bg = mix(bg, accentColor(pal), 0.18);
-        } else if (isHovered && element == CE_HeaderSection) {
-            bg = mix(bg, pal.color(QPalette::WindowText), 0.06);
-        }
-        painter->save();
-        painter->fillRect(r, bg);
-        m_texture.paintSurfaceTexture(painter, r, SurfaceToolbars, bg, QPainterPath(), 0.85, widget, &pal);
-        painter->setPen(QPen(borderColor(pal, 0.0, isHovered ? 0.5 : 0.0, true), penW));
-        painter->drawLine(r.bottomLeft(), r.bottomRight());
-        if (element == CE_HeaderSection) {
-            const qreal edgeX = (option->direction == Qt::RightToLeft) ? r.left() : r.right();
-            painter->drawLine(QPointF(edgeX, r.top() + 4.0), QPointF(edgeX, r.bottom() - 4.0));
-        }
-        painter->restore();
-        return;
-    }
-
     default:
         break;
     }
@@ -915,6 +1027,7 @@ void KuteStyle::drawComplexControl(ComplexControl control,
 
     const QPalette &pal = option->palette;
     const bool enabled = option->state & State_Enabled;
+    const bool isDark = pal.color(QPalette::Window).lightnessF() < 0.5;
     const qreal radius = m_texture.settings().cornerRadius;
     const qreal penW = TextureEngine::snappedHairlineWidth(painter, 1.0);
 
@@ -941,9 +1054,9 @@ void KuteStyle::drawComplexControl(ComplexControl control,
 
             QColor fill = pal.color(QPalette::Button);
             if (sunken) {
-                fill = mix(fill, accentColor(pal), 0.24);
+                fill = mix(fill, accentColor(pal), 0.22);
             } else if (hoverAmt > 0.001) {
-                fill = mix(fill, pal.color(QPalette::ButtonText), 0.08 * hoverAmt);
+                fill = mix(fill, pal.color(QPalette::ButtonText), 0.07 * hoverAmt);
             }
 
             painter->save();
@@ -951,6 +1064,9 @@ void KuteStyle::drawComplexControl(ComplexControl control,
             painter->fillPath(path, fill);
             m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, 1.0, widget, &pal);
             paintSpecularSheen(painter, r, path, sunken);
+            if (!sunken && enabled) {
+                paintTopInnerHighlight(painter, r, path, isDark);
+            }
 
             if (hasSplitMenu && menuRect.isValid()) {
                 if (hovered && (tb->activeSubControls & SC_ToolButtonMenu)) {
@@ -972,7 +1088,6 @@ void KuteStyle::drawComplexControl(ComplexControl control,
             painter->restore();
         }
 
-        // Draw tool button label (icon + text) inside main button rect
         QStyleOptionToolButton labelOpt = *tb;
         labelOpt.rect = hasSplitMenu ? buttonRect : tb->rect;
         if (hasPopupArrow) {
@@ -980,7 +1095,6 @@ void KuteStyle::drawComplexControl(ComplexControl control,
         }
         drawControl(CE_ToolButtonLabel, &labelOpt, painter, widget);
 
-        // Draw split dropdown or popup indicator arrow
         const QColor arrowCol = enabled ? pal.color(QPalette::ButtonText)
                                         : pal.color(QPalette::Disabled, QPalette::ButtonText);
         if (hasSplitMenu && menuRect.isValid()) {
@@ -1024,7 +1138,8 @@ void KuteStyle::drawComplexControl(ComplexControl control,
         } else {
             filled.setTop(handleRect.center().y());
         }
-        painter->setBrush(enabled ? accentColor(pal) : mix(accentColor(pal), pal.color(QPalette::Window), 0.5));
+        const QColor fillAcc = pal.color(QPalette::Highlight);
+        painter->setBrush(enabled ? fillAcc : mix(fillAcc, pal.color(QPalette::Window), 0.5));
         painter->drawRoundedRect(filled, 2.5, 2.5);
 
         const QRectF h = QRectF(handleRect).adjusted(1.5, 1.5, -1.5, -1.5);
@@ -1032,11 +1147,13 @@ void KuteStyle::drawComplexControl(ComplexControl control,
         hPath.addEllipse(h);
         const bool hHover = enabled && (sl->activeSubControls & SC_SliderHandle) && (sl->state & State_MouseOver);
         const qreal hoverAmt = m_animator.hoverProgress(widget, hHover);
-        const QColor hFill = pal.color(QPalette::Button);
+        const qreal focusAmt = (sl->state & State_HasFocus) ? 1.0 : 0.0;
+        paintFocusHalo(painter, hPath, pal, focusAmt, penW);
+        const QColor hFill = isDark ? pal.color(QPalette::Button).lighter(115) : pal.color(QPalette::Base);
         painter->fillPath(hPath, hFill);
-        m_texture.paintSurfaceTexture(painter, h, SurfaceControls, hFill, hPath, 1.0, widget, &pal);
+        m_texture.paintSurfaceTexture(painter, h, SurfaceControls, hFill, hPath, 0.9, widget, &pal);
         paintSpecularSheen(painter, h, hPath, false);
-        painter->setPen(QPen(borderColor(pal, (sl->state & State_HasFocus) ? 1.0 : 0.0, hoverAmt, enabled), penW * 1.25));
+        painter->setPen(QPen(borderColor(pal, focusAmt, hoverAmt, enabled), penW * 1.25));
         painter->drawPath(hPath);
 
         painter->restore();
@@ -1058,12 +1175,11 @@ void KuteStyle::drawComplexControl(ComplexControl control,
         path.addEllipse(circle);
         const QColor fill = pal.color(QPalette::Button);
         painter->fillPath(path, fill);
-        m_texture.paintSurfaceTexture(painter, circle, SurfaceControls, fill, path, 1.1, widget, &pal);
+        m_texture.paintSurfaceTexture(painter, circle, SurfaceControls, fill, path, 1.05, widget, &pal);
         paintSpecularSheen(painter, circle, path, false);
         painter->setPen(QPen(borderColor(pal, (sl->state & State_HasFocus) ? 1.0 : 0.0, 0.0, enabled), penW));
         painter->drawPath(path);
 
-        // Accent arc + indicator notch
         const QRectF arcRect = circle.adjusted(3.5, 3.5, -3.5, -3.5);
         painter->setPen(QPen(accentColor(pal), 2.5, Qt::SolidLine, Qt::RoundCap));
         painter->drawArc(arcRect, 225 * 16, -qRound(frac * 270.0 * 16.0));
@@ -1101,9 +1217,9 @@ void KuteStyle::drawComplexControl(ComplexControl control,
         }
 
         QColor thumbCol = mix(pal.color(QPalette::Window), pal.color(QPalette::WindowText),
-                              sunken ? 0.55 : (hover ? 0.42 : 0.25));
+                              sunken ? 0.52 : (hover ? 0.38 : 0.24));
         if (sunken) {
-            thumbCol = mix(thumbCol, accentColor(pal), 0.45);
+            thumbCol = mix(thumbCol, accentColor(pal), 0.42);
         }
         painter->setPen(Qt::NoPen);
         painter->setBrush(thumbCol);
@@ -1116,7 +1232,7 @@ void KuteStyle::drawComplexControl(ComplexControl control,
     case CC_ComboBox: {
         const auto *cb = qstyleoption_cast<const QStyleOptionComboBox *>(option);
         if (!cb) break;
-        const QRectF r = TextureEngine::snappedRect(QRectF(cb->rect).adjusted(1.0, 1.0, -1.0, -1.0), painter);
+        const QRectF r = TextureEngine::snappedRect(QRectF(cb->rect).adjusted(1.5, 1.5, -1.5, -1.5), painter);
         const QPainterPath path = roundedRectPath(r, radius);
         const qreal hoverAmt = m_animator.hoverProgress(widget, enabled && (cb->state & State_MouseOver));
         const qreal focusAmt = m_animator.focusProgress(widget, enabled && (cb->state & State_HasFocus));
@@ -1128,12 +1244,16 @@ void KuteStyle::drawComplexControl(ComplexControl control,
 
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, true);
+        paintFocusHalo(painter, path, pal, focusAmt, penW);
         painter->fillPath(path, fill);
         m_texture.paintSurfaceTexture(painter, r, cb->editable ? SurfaceInputs : SurfaceControls, fill, path, 1.0, widget, &pal);
         if (!cb->editable) {
             paintSpecularSheen(painter, r, path, cb->state & State_Sunken);
+            if (enabled) {
+                paintTopInnerHighlight(painter, r, path, isDark);
+            }
         }
-        painter->setPen(QPen(borderColor(pal, focusAmt, hoverAmt, enabled), focusAmt > 0.2 ? penW * 1.5 : penW));
+        painter->setPen(QPen(borderColor(pal, focusAmt, hoverAmt, enabled), focusAmt > 0.2 ? penW * 1.4 : penW));
         painter->drawPath(path);
 
         const QRect arrowRect = subControlRect(CC_ComboBox, cb, SC_ComboBoxArrow, widget);
@@ -1146,16 +1266,17 @@ void KuteStyle::drawComplexControl(ComplexControl control,
     case CC_SpinBox: {
         const auto *sb = qstyleoption_cast<const QStyleOptionSpinBox *>(option);
         if (!sb) break;
-        const QRectF r = TextureEngine::snappedRect(QRectF(sb->rect).adjusted(1.0, 1.0, -1.0, -1.0), painter);
+        const QRectF r = TextureEngine::snappedRect(QRectF(sb->rect).adjusted(1.5, 1.5, -1.5, -1.5), painter);
         const QPainterPath path = roundedRectPath(r, radius);
         const qreal hoverAmt = m_animator.hoverProgress(widget, enabled && (sb->state & State_MouseOver));
         const qreal focusAmt = m_animator.focusProgress(widget, enabled && (sb->state & State_HasFocus));
 
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, true);
+        paintFocusHalo(painter, path, pal, focusAmt, penW);
         const QColor baseFill = enabled ? pal.color(QPalette::Base) : mix(pal.color(QPalette::Base), pal.color(QPalette::Window), 0.45);
         painter->fillPath(path, baseFill);
-        m_texture.paintSurfaceTexture(painter, r, SurfaceInputs, baseFill, path, 0.7, widget, &pal);
+        m_texture.paintSurfaceTexture(painter, r, SurfaceInputs, baseFill, path, 0.65, widget, &pal);
 
         const QRect upRect = subControlRect(CC_SpinBox, sb, SC_SpinBoxUp, widget);
         const QRect downRect = subControlRect(CC_SpinBox, sb, SC_SpinBoxDown, widget);
@@ -1167,7 +1288,7 @@ void KuteStyle::drawComplexControl(ComplexControl control,
         m_texture.paintSurfaceTexture(painter, QRectF(stepBand), SurfaceControls, pal.color(QPalette::Button), path, 1.0, widget, &pal);
         painter->setClipping(false);
 
-        painter->setPen(QPen(borderColor(pal, focusAmt, hoverAmt, enabled), focusAmt > 0.2 ? penW * 1.5 : penW));
+        painter->setPen(QPen(borderColor(pal, focusAmt, hoverAmt, enabled), focusAmt > 0.2 ? penW * 1.4 : penW));
         painter->drawPath(path);
 
         drawArrowGlyph(painter, QRectF(upRect), PE_IndicatorSpinUp, arrowCol);
@@ -1181,16 +1302,34 @@ void KuteStyle::drawComplexControl(ComplexControl control,
         if (!gb) break;
         const QRect frameRect = subControlRect(CC_GroupBox, gb, SC_GroupBoxFrame, widget);
         const QRect labelRect = subControlRect(CC_GroupBox, gb, SC_GroupBoxLabel, widget);
-        const QRectF fr = TextureEngine::snappedRect(QRectF(frameRect), painter);
+        const bool hasCheck = (gb->subControls & SC_GroupBoxCheckBox);
+        const QRect checkRect = hasCheck ? subControlRect(CC_GroupBox, gb, SC_GroupBoxCheckBox, widget) : QRect();
+
+        // Apple HIG grouped card: place card cleanly below the header title so borders never cut through text
+        QRectF cardRect(frameRect);
+        if (!gb->text.isEmpty() || hasCheck) {
+            const int headerBottom = hasCheck ? qMax(labelRect.bottom(), checkRect.bottom()) : labelRect.bottom();
+            cardRect.setTop(qMax(cardRect.top(), qreal(headerBottom) + 3.0));
+        }
+        const QRectF fr = TextureEngine::snappedRect(cardRect, painter);
         const QPainterPath path = roundedRectPath(fr, radius);
 
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, true);
-        const QColor cardBg = mix(pal.color(QPalette::Window), pal.color(QPalette::Button), 0.22);
+        const QColor cardBg = isDark
+                                  ? mix(pal.color(QPalette::Window), pal.color(QPalette::Button), 0.32)
+                                  : mix(pal.color(QPalette::Window), pal.color(QPalette::Base), 0.55);
         painter->fillPath(path, cardBg);
-        m_texture.paintSurfaceTexture(painter, fr, SurfaceWindow, cardBg, path, 1.05, widget, &pal);
+        m_texture.paintSurfaceTexture(painter, fr, SurfaceWindow, cardBg, path, 0.95, widget, &pal);
         painter->setPen(QPen(borderColor(pal, 0.0, 0.0, enabled), penW));
         painter->drawPath(path);
+
+        if (hasCheck && checkRect.isValid()) {
+            QStyleOptionButton chkOpt;
+            chkOpt.QStyleOption::operator=(*gb);
+            chkOpt.rect = checkRect;
+            drawPrimitive(PE_IndicatorCheckBox, &chkOpt, painter, widget);
+        }
 
         if (!gb->text.isEmpty()) {
             QFont f = painter->font();
@@ -1302,13 +1441,26 @@ QSize KuteStyle::sizeFromContents(ContentsType type,
 {
     QSize sz = QProxyStyle::sizeFromContents(type, option, size, widget);
     if (type == CT_PushButton) {
-        sz.setHeight(qMax(sz.height(), 32));
-        sz.setWidth(sz.width() + 10);
         if (const auto *btn = qstyleoption_cast<const QStyleOptionButton *>(option)) {
-            if (!btn->text.isEmpty() && !(btn->features & QStyleOptionButton::Flat)) {
-                sz.setWidth(qMax(sz.width(), 80));
+            const QString cleanText = btn->text.trimmed();
+            const bool isCompactSymbol = cleanText.isEmpty()
+                                         || cleanText == QStringLiteral("...")
+                                         || cleanText.size() <= 2;
+            if (isCompactSymbol) {
+                const int m = pixelMetric(PM_ButtonMargin, option, widget);
+                int w = size.width() + m * 2 + 6;
+                if (btn->features & QStyleOptionButton::HasMenu) {
+                    w += pixelMetric(PM_MenuButtonIndicator, option, widget);
+                }
+                sz.setWidth(qMax(w, 32));
+            } else {
+                sz.setWidth(sz.width() + 10);
+                if (!(btn->features & QStyleOptionButton::Flat)) {
+                    sz.setWidth(qMax(sz.width(), 80));
+                }
             }
         }
+        sz.setHeight(qMax(sz.height(), 32));
     } else if (type == CT_ComboBox || type == CT_LineEdit || type == CT_SpinBox) {
         sz.setHeight(qMax(sz.height(), 32));
     } else if (type == CT_MenuItem) {

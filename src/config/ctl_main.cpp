@@ -20,7 +20,7 @@ static void printUsage(QTextStream &out)
         << "  kute-ctl status\n"
         << "  kute-ctl doctor\n"
         << "  kute-ctl list-schemes\n"
-        << "  kute-ctl apply-preset <osaka-jade-metal|frosted-minimal|high-contrast-paper>\n"
+        << "  kute-ctl apply-preset <kute-dark|kute-light|osaka-jade-metal|frosted-minimal|high-contrast-paper>\n"
         << "  kute-ctl set-scheme <path-to-.colors-or-.conf>\n"
         << "  kute-ctl set-style <Kute|Fusion|Breeze|...>\n"
         << "  kute-ctl set-texture <none|paper_grain|brushed_metal|linen_weave|micro_dot|frosted_glass|custom_image> [opacity] [custom-path]\n"
@@ -121,13 +121,54 @@ static int applyPreset(const QString &presetName, QTextStream &out, QTextStream 
     ThemeSettings s = Config::load();
     const QString p = presetName.toLower();
 
-    if (p == QStringLiteral("osaka-jade-metal")) {
+    if (p == QStringLiteral("kute-dark")) {
+        s.style = QStringLiteral("Kute");
+        s.texture.type = TextureType::PaperGrain;
+        s.texture.opacity = 0.06;
+        s.texture.scale = 1.0;
+        s.texture.cornerRadius = 7;
+        s.texture.blend = TextureBlend::SoftLight;
+        s.texture.borderContrast = 1.0;
+        s.texture.windowAnchoredTiling = true;
+        s.texture.blurBehindMenus = true;
+        s.texture.menuOpacity = 0.92;
+        s.texture.blurBehindWindows = false;
+        s.texture.enableAnimations = true;
+        s.texture.animationDurationMs = 115;
+        s.highContrast = false;
+        const QString scheme = findSchemeByFileName(QStringLiteral("KuteDark.colors"));
+        if (!scheme.isEmpty()) {
+            s.customPalette = true;
+            s.colorSchemePath = scheme;
+        }
+    } else if (p == QStringLiteral("kute-light")) {
+        s.style = QStringLiteral("Kute");
+        s.texture.type = TextureType::PaperGrain;
+        s.texture.opacity = 0.05;
+        s.texture.scale = 1.0;
+        s.texture.cornerRadius = 7;
+        s.texture.blend = TextureBlend::SoftLight;
+        s.texture.borderContrast = 1.0;
+        s.texture.windowAnchoredTiling = true;
+        s.texture.blurBehindMenus = true;
+        s.texture.menuOpacity = 0.94;
+        s.texture.blurBehindWindows = false;
+        s.texture.enableAnimations = true;
+        s.texture.animationDurationMs = 115;
+        s.highContrast = false;
+        const QString scheme = findSchemeByFileName(QStringLiteral("KuteLight.colors"));
+        if (!scheme.isEmpty()) {
+            s.customPalette = true;
+            s.colorSchemePath = scheme;
+        }
+    } else if (p == QStringLiteral("osaka-jade-metal")) {
         s.style = QStringLiteral("Kute");
         s.texture.type = TextureType::BrushedMetal;
         s.texture.opacity = 0.14;
         s.texture.scale = 1.0;
         s.texture.cornerRadius = 7;
         s.texture.blend = TextureBlend::SoftLight;
+        s.texture.borderContrast = 1.0;
         s.texture.windowAnchoredTiling = true;
         s.texture.blurBehindMenus = true;
         s.texture.menuOpacity = 0.90;
@@ -147,6 +188,7 @@ static int applyPreset(const QString &presetName, QTextStream &out, QTextStream 
         s.texture.scale = 1.0;
         s.texture.cornerRadius = 8;
         s.texture.blend = TextureBlend::SourceOver;
+        s.texture.borderContrast = 1.0;
         s.texture.windowAnchoredTiling = true;
         s.texture.blurBehindMenus = true;
         s.texture.menuOpacity = 0.86;
@@ -158,9 +200,9 @@ static int applyPreset(const QString &presetName, QTextStream &out, QTextStream 
     } else if (p == QStringLiteral("high-contrast-paper")) {
         s.style = QStringLiteral("Kute");
         s.texture.type = TextureType::PaperGrain;
-        s.texture.opacity = 0.08;
+        s.texture.opacity = 0.06;
         s.texture.scale = 1.0;
-        s.texture.cornerRadius = 5;
+        s.texture.cornerRadius = 6;
         s.texture.blend = TextureBlend::SoftLight;
         s.texture.borderContrast = 1.35;
         s.texture.windowAnchoredTiling = true;
@@ -169,14 +211,14 @@ static int applyPreset(const QString &presetName, QTextStream &out, QTextStream 
         s.texture.enableAnimations = true;
         s.texture.animationDurationMs = 90;
         s.highContrast = true;
-        const QString paper = findSchemeByFileName(QStringLiteral("WarmPaper.colors"));
+        const QString paper = findSchemeByFileName(QStringLiteral("KuteLight.colors"));
         if (!paper.isEmpty()) {
             s.customPalette = true;
             s.colorSchemePath = paper;
         }
     } else {
         err << "Unknown preset: " << presetName
-            << "\nAvailable presets: osaka-jade-metal, frosted-minimal, high-contrast-paper\n";
+            << "\nAvailable presets: kute-dark, kute-light, osaka-jade-metal, frosted-minimal, high-contrast-paper\n";
         return 1;
     }
 

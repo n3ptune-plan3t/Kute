@@ -60,6 +60,8 @@ private:
     QColor accentColor(const QPalette &pal) const;
     QColor borderColor(const QPalette &pal, qreal focusAmt, qreal hoverAmt, bool enabled) const;
     void paintSpecularSheen(QPainter *painter, const QRectF &rect, const QPainterPath &clip, bool sunken) const;
+    void paintTopInnerHighlight(QPainter *painter, const QRectF &rect, const QPainterPath &clip, bool isDark) const;
+    void paintFocusHalo(QPainter *painter, const QPainterPath &path, const QPalette &pal, qreal focusAmt, qreal penW) const;
     void drawArrowGlyph(QPainter *painter, const QRectF &rect, PrimitiveElement dir, const QColor &color) const;
     void syncWindowBlurHints(QWidget *widget) const;
 
