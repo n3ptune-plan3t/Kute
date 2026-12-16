@@ -24,6 +24,9 @@ public:
     void unpolish(QWidget *widget) override;
     void polish(QPalette &palette) override;
 
+protected:
+    bool eventFilter(QObject *obj, QEvent *event) override;
+
     void drawPrimitive(PrimitiveElement element,
                        const QStyleOption *option,
                        QPainter *painter,
@@ -58,6 +61,7 @@ private:
     QColor borderColor(const QPalette &pal, qreal focusAmt, qreal hoverAmt, bool enabled) const;
     void paintSpecularSheen(QPainter *painter, const QRectF &rect, const QPainterPath &clip, bool sunken) const;
     void drawArrowGlyph(QPainter *painter, const QRectF &rect, PrimitiveElement dir, const QColor &color) const;
+    void syncWindowBlurHints(QWidget *widget) const;
 
     TextureEngine m_texture;
     KdeDecorationColors m_decorations;

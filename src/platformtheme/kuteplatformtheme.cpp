@@ -181,7 +181,20 @@ void KutePlatformTheme::queryPortalStartupSettings()
             QStringLiteral("org.freedesktop.appearance"),
             key
         );
-        return rep.isValid() ? rep.value().variant() : QVariant();
+        if (rep.isValid()) {
+            return rep.value().variant();
+        }
+        // Fallback for older xdg-desktop-portal (< 1.18) returning nested QDBusVariant
+        QDBusReply<QDBusVariant> legacy = portal.call(
+            QStringLiteral("Read"),
+            QStringLiteral("org.freedesktop.appearance"),
+            key
+        );
+        if (legacy.isValid()) {
+            const QVariant outer = legacy.value().variant();
+            return outer.canConvert<QDBusVariant>() ? outer.value<QDBusVariant>().variant() : outer;
+        }
+        return QVariant();
     };
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
@@ -299,7 +312,7 @@ QVariant KutePlatformTheme::themeHint(ThemeHint hint) const
         if (m_settings.hoverEffect) {
             fx |= HoverEffect;
         }
-        if (m_settings.reducedMotion || m_portalReducedMotion || qFuzzyIsNull(KdeColorScheme::kdeAnimationDurationFactor())) {
+        if (m_settings.reducedMotion || m_portalReducedMotion || qFuzzyIsNull(m_kdeAnimDurationFactor)) {
             fx &= ~(AnimateMenuUiEffect | AnimateComboUiEffect | AnimateTooltipUiEffect | AnimateToolBoxUiEffect);
         }
         return fx;
@@ -403,7 +416,7 @@ Qt::MotionPreference KutePlatformTheme::motionPreference() const
 {
     const bool reduced = m_settings.reducedMotion
                          || m_portalReducedMotion
-                         || qFuzzyIsNull(KdeColorScheme::kdeAnimationDurationFactor());
+                         || qFuzzyIsNull(m_kdeAnimDurationFactor);
     return reduced ? Qt::MotionPreference::ReducedMotion : Qt::MotionPreference::NoPreference;
 }
 #endif
@@ -429,6 +442,7 @@ void KutePlatformTheme::readSettings()
 {
     const QString appName = QCoreApplication::instance() ? QCoreApplication::applicationName() : QString();
     m_settings = Config::loadForApplication(appName);
+    m_kdeAnimDurationFactor = KdeColorScheme::kdeAnimationDurationFactor();
 
     if (!m_initialized) {
         const QString appPath = QCoreApplication::applicationFilePath();

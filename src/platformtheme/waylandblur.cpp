@@ -4,6 +4,7 @@
 #include <QEvent>
 #include <QGuiApplication>
 #include <QWindow>
+#include <cmath>
 
 #ifdef KUTE_HAS_WAYLAND_BLUR
 #include <cstring>
@@ -16,7 +17,58 @@
 
 namespace Kute {
 
+QVector<QRect> WaylandBlurManager::roundedBlurRegionRects(int width, int height, int cornerRadius)
+{
+    QVector<QRect> rects;
+    if (width <= 0 || height <= 0) {
+        return rects;
+    }
+
+    const int r = qBound(0, cornerRadius, qMin(width, height) / 2);
+    if (r <= 1) {
+        rects.append(QRect(0, 0, width, height));
+        return rects;
+    }
+
+    rects.reserve(r * 2 + 1);
+    const double rf = static_cast<double>(r);
+
+    // Top rounded corner scanlines (inset inward so blur never bleeds past anti-aliased border)
+    for (int y = 0; y < r; ++y) {
+        const double dy = rf - (static_cast<double>(y) + 0.5);
+        const int inset = qMax(0, static_cast<int>(std::ceil(rf - std::sqrt(qMax(0.0, rf * rf - dy * dy)))));
+        const int spanW = width - 2 * inset;
+        if (spanW > 0) {
+            rects.append(QRect(inset, y, spanW, 1));
+        }
+    }
+
+    // Center full-width body
+    if (height > 2 * r) {
+        rects.append(QRect(0, r, width, height - 2 * r));
+    }
+
+    // Bottom rounded corner scanlines
+    for (int i = 0; i < r; ++i) {
+        const int y = height - r + i;
+        const double dy = static_cast<double>(i) + 0.5;
+        const int inset = qMax(0, static_cast<int>(std::ceil(rf - std::sqrt(qMax(0.0, rf * rf - dy * dy)))));
+        const int spanW = width - 2 * inset;
+        if (spanW > 0) {
+            rects.append(QRect(inset, y, spanW, 1));
+        }
+    }
+
+    return rects;
+}
+
 #ifdef KUTE_HAS_WAYLAND_BLUR
+
+void WaylandBlurManager::onExtCapabilities(void *data, ext_background_effect_manager_v1 *, uint32_t flags)
+{
+    auto *self = static_cast<WaylandBlurManager *>(data);
+    self->m_extBlurSupported = (flags & EXT_BACKGROUND_EFFECT_MANAGER_V1_CAPABILITY_BLUR) != 0;
+}
 
 void WaylandBlurManager::onRegistryGlobal(void *data, wl_registry *registry, uint32_t name,
                                           const char *interface, uint32_t version)
@@ -28,6 +80,12 @@ void WaylandBlurManager::onRegistryGlobal(void *data, wl_registry *registry, uin
     } else if (std::strcmp(interface, ext_background_effect_manager_v1_interface.name) == 0 && !self->m_extBlurManager) {
         self->m_extBlurManager = static_cast<ext_background_effect_manager_v1 *>(
             wl_registry_bind(registry, name, &ext_background_effect_manager_v1_interface, 1));
+        if (self->m_extBlurManager) {
+            static const ext_background_effect_manager_v1_listener capListener = {
+                &WaylandBlurManager::onExtCapabilities
+            };
+            ext_background_effect_manager_v1_add_listener(self->m_extBlurManager, &capListener, self);
+        }
     } else if (std::strcmp(interface, org_kde_kwin_blur_manager_interface.name) == 0 && !self->m_kdeBlurManager) {
         self->m_kdeBlurManager = static_cast<org_kde_kwin_blur_manager *>(
             wl_registry_bind(registry, name, &org_kde_kwin_blur_manager_interface, 1));
@@ -84,6 +142,10 @@ void WaylandBlurManager::initWaylandGlobals()
     }
     wl_registry_add_listener(m_registry, &listener, this);
     wl_display_roundtrip(m_display);
+    if (m_extBlurManager) {
+        // Second roundtrip to receive ext_background_effect_manager_v1::capabilities
+        wl_display_roundtrip(m_display);
+    }
 }
 
 wl_surface *WaylandBlurManager::surfaceForWindow(QWindow *window)
@@ -100,7 +162,8 @@ wl_surface *WaylandBlurManager::surfaceForWindow(QWindow *window)
 
 bool WaylandBlurManager::isAvailable() const
 {
-    return m_compositor != nullptr && (m_extBlurManager != nullptr || m_kdeBlurManager != nullptr);
+    return m_compositor != nullptr
+           && ((m_extBlurManager != nullptr && m_extBlurSupported) || m_kdeBlurManager != nullptr);
 }
 
 void WaylandBlurManager::clearWindowBlur(QWindow *window)
@@ -134,14 +197,29 @@ void WaylandBlurManager::setBlurForWindow(QWindow *window, bool enabled)
         return;
     }
 
+    // If Qt recreated the underlying wl_surface across hide/show, release stale protocol objects first
+    auto existing = m_handles.find(window);
+    if (existing != m_handles.end() && existing->surface != surface) {
+        clearWindowBlur(window);
+    }
+
     wl_region *region = wl_compositor_create_region(m_compositor);
     if (!region) {
         return;
     }
-    wl_region_add(region, 0, 0, qMax(1, window->width()), qMax(1, window->height()));
+
+    const int cornerRadius = window->property("KUTE_BLUR_CORNER_RADIUS").toInt();
+    const QVector<QRect> strips = roundedBlurRegionRects(qMax(1, window->width()),
+                                                         qMax(1, window->height()),
+                                                         cornerRadius);
+    for (const QRect &rc : strips) {
+        wl_region_add(region, rc.x(), rc.y(), rc.width(), rc.height());
+    }
 
     auto &handle = m_handles[window];
-    if (m_extBlurManager) {
+    handle.surface = surface;
+
+    if (m_extBlurManager && m_extBlurSupported) {
         if (!handle.extEffect) {
             handle.extEffect = ext_background_effect_manager_v1_get_background_effect(m_extBlurManager, surface);
         }
@@ -185,7 +263,8 @@ bool WaylandBlurManager::eventFilter(QObject *obj, QEvent *event)
     }
     case QEvent::DynamicPropertyChange: {
         const auto *pe = static_cast<QDynamicPropertyChangeEvent *>(event);
-        if (pe->propertyName() == "ENABLE_BLUR_BEHIND_HINT") {
+        if (pe->propertyName() == "ENABLE_BLUR_BEHIND_HINT"
+            || pe->propertyName() == "KUTE_BLUR_CORNER_RADIUS") {
             setBlurForWindow(window, window->property("ENABLE_BLUR_BEHIND_HINT").toBool());
         }
         break;

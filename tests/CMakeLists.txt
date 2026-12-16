@@ -6,6 +6,7 @@ target_include_directories(test_kute
     PRIVATE
         ${CMAKE_SOURCE_DIR}/src/common
         ${CMAKE_SOURCE_DIR}/src/style
+        ${CMAKE_SOURCE_DIR}/src/platformtheme
 )
 
 target_link_libraries(test_kute
@@ -23,6 +24,7 @@ target_sources(test_kute
         ${CMAKE_SOURCE_DIR}/src/style/textureengine.cpp
         ${CMAKE_SOURCE_DIR}/src/style/kuteanimator.cpp
         ${CMAKE_SOURCE_DIR}/src/style/kutestyle.cpp
+        ${CMAKE_SOURCE_DIR}/src/platformtheme/waylandblur.cpp
 )
 
 target_compile_definitions(test_kute

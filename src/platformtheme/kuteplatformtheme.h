@@ -98,6 +98,7 @@ private:
 
     bool m_portalHighContrast = false;
     bool m_portalReducedMotion = false;
+    qreal m_kdeAnimDurationFactor = 1.0;
     QColor m_portalAccentColor;
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)

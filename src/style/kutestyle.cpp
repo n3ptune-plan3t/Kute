@@ -24,7 +24,9 @@
 #include <QTabBar>
 #include <QToolBar>
 #include <QToolButton>
+#include <QEvent>
 #include <QWidget>
+#include <QWindow>
 #include <cmath>
 
 namespace Kute {
@@ -204,22 +206,63 @@ void KuteStyle::polish(QWidget *widget)
         widget->setAttribute(Qt::WA_Hover, true);
     }
 
-    // Opt menus/tooltips into translucent backdrop + Wayland ext-background-effect-v1 blur
+    // Opt menus/tooltips/windows into translucent backdrop + Wayland ext-background-effect-v1 blur
+    bool wantBlur = false;
+    int blurRadius = m_texture.settings().cornerRadius;
     if (m_texture.settings().blurBehindMenus && m_texture.settings().menuOpacity < 0.995) {
         if (qobject_cast<QMenu *>(widget) || widget->inherits("QTipLabel")) {
             widget->setAttribute(Qt::WA_TranslucentBackground, true);
-            widget->setProperty("ENABLE_BLUR_BEHIND_HINT", true);
+            wantBlur = true;
         }
+    } else if (m_texture.settings().blurBehindWindows && widget->isWindow()
+               && !qobject_cast<QMenu *>(widget) && m_texture.settings().windowOpacity < 0.995) {
+        wantBlur = true;
     }
-    if (m_texture.settings().blurBehindWindows && widget->isWindow()
-        && !qobject_cast<QMenu *>(widget) && m_texture.settings().windowOpacity < 0.995) {
+
+    if (wantBlur) {
         widget->setProperty("ENABLE_BLUR_BEHIND_HINT", true);
+        widget->setProperty("KUTE_BLUR_CORNER_RADIUS", blurRadius);
+        widget->installEventFilter(this);
+        syncWindowBlurHints(widget);
     }
 }
 
 void KuteStyle::unpolish(QWidget *widget)
 {
+    if (widget) {
+        widget->removeEventFilter(this);
+        if (widget->property("ENABLE_BLUR_BEHIND_HINT").isValid()) {
+            widget->setProperty("ENABLE_BLUR_BEHIND_HINT", false);
+            if (QWindow *win = widget->windowHandle()) {
+                win->setProperty("ENABLE_BLUR_BEHIND_HINT", false);
+            }
+        }
+    }
     QProxyStyle::unpolish(widget);
+}
+
+void KuteStyle::syncWindowBlurHints(QWidget *widget) const
+{
+    if (!widget || !widget->isWindow()) {
+        return;
+    }
+    if (QWindow *win = widget->windowHandle()) {
+        const QVariant hint = widget->property("ENABLE_BLUR_BEHIND_HINT");
+        if (hint.isValid()) {
+            win->setProperty("ENABLE_BLUR_BEHIND_HINT", hint);
+            win->setProperty("KUTE_BLUR_CORNER_RADIUS", widget->property("KUTE_BLUR_CORNER_RADIUS"));
+        }
+    }
+}
+
+bool KuteStyle::eventFilter(QObject *obj, QEvent *event)
+{
+    if (event->type() == QEvent::Show || event->type() == QEvent::WinIdChange) {
+        if (auto *widget = qobject_cast<QWidget *>(obj)) {
+            syncWindowBlurHints(widget);
+        }
+    }
+    return QProxyStyle::eventFilter(obj, event);
 }
 
 void KuteStyle::polish(QPalette &palette)
@@ -373,6 +416,11 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         }
 
         painter->save();
+        if (widget && widget->testAttribute(Qt::WA_TranslucentBackground)) {
+            painter->setCompositionMode(QPainter::CompositionMode_Clear);
+            painter->fillRect(option->rect, Qt::transparent);
+            painter->setCompositionMode(QPainter::CompositionMode_SourceOver);
+        }
         painter->setRenderHint(QPainter::Antialiasing, true);
         painter->fillPath(path, bg);
         m_texture.paintSurfaceTexture(painter, r, SurfaceMenus, bg, path, 1.15, widget, &pal);
@@ -391,6 +439,35 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         if (!m_texture.settings().flatToolbars) {
             painter->setPen(QPen(borderColor(pal, 0.0, 0.0, true), penW));
             painter->drawLine(r.bottomLeft(), r.bottomRight());
+        }
+        painter->restore();
+        return;
+    }
+
+    case PE_PanelStatusBar: {
+        const QRectF r(option->rect);
+        const QColor bg = pal.color(QPalette::Window);
+        painter->save();
+        painter->fillRect(r, bg);
+        m_texture.paintSurfaceTexture(painter, r, SurfaceToolbars, bg, QPainterPath(), 0.9, widget, &pal);
+        painter->setPen(QPen(borderColor(pal, 0.0, 0.0, true), penW));
+        painter->drawLine(r.topLeft(), r.topRight());
+        painter->restore();
+        return;
+    }
+
+    case PE_IndicatorToolBarSeparator: {
+        const QRectF r(option->rect);
+        painter->save();
+        QColor sep = borderColor(pal, 0.0, 0.0, enabled);
+        sep.setAlphaF(0.65);
+        painter->setPen(QPen(sep, penW));
+        if (option->state & State_Horizontal) {
+            const qreal cx = std::round(r.center().x()) + 0.5;
+            painter->drawLine(QPointF(cx, r.top() + 5.0), QPointF(cx, r.bottom() - 5.0));
+        } else {
+            const qreal cy = std::round(r.center().y()) + 0.5;
+            painter->drawLine(QPointF(r.left() + 5.0, cy), QPointF(r.right() - 5.0, cy));
         }
         painter->restore();
         return;
@@ -707,6 +784,29 @@ void KuteStyle::drawControl(ControlElement element,
         drawItemText(painter, dock->rect.adjusted(8, 0, -8, 0),
                      visualAlignment(dock->direction, Qt::AlignLeft | Qt::AlignVCenter),
                      pal, true, dock->title, QPalette::WindowText);
+        painter->restore();
+        return;
+    }
+
+    case CE_HeaderEmptyArea: {
+        const QRectF r(option->rect);
+        const bool isHovered = (option->state & State_Enabled) && (option->state & State_MouseOver);
+        const bool isSunken = option->state & State_Sunken;
+        QColor bg = mix(pal.color(QPalette::Window), pal.color(QPalette::Button), 0.55);
+        if (isSunken) {
+            bg = mix(bg, accentColor(pal), 0.18);
+        } else if (isHovered && element == CE_HeaderSection) {
+            bg = mix(bg, pal.color(QPalette::WindowText), 0.06);
+        }
+        painter->save();
+        painter->fillRect(r, bg);
+        m_texture.paintSurfaceTexture(painter, r, SurfaceToolbars, bg, QPainterPath(), 0.85, widget, &pal);
+        painter->setPen(QPen(borderColor(pal, 0.0, isHovered ? 0.5 : 0.0, true), penW));
+        painter->drawLine(r.bottomLeft(), r.bottomRight());
+        if (element == CE_HeaderSection) {
+            const qreal edgeX = (option->direction == Qt::RightToLeft) ? r.left() : r.right();
+            painter->drawLine(QPointF(edgeX, r.top() + 4.0), QPointF(edgeX, r.bottom() - 4.0));
+        }
         painter->restore();
         return;
     }

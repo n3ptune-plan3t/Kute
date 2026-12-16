@@ -3,14 +3,17 @@
 #include "kuteconfig.h"
 #include "kutestyle.h"
 #include "textureengine.h"
+#include "waylandblur.h"
 
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDial>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMenuBar>
 #include <QProgressBar>
 #include <QPushButton>
@@ -18,9 +21,12 @@
 #include <QSettings>
 #include <QSlider>
 #include <QSpinBox>
+#include <QStatusBar>
 #include <QTabWidget>
+#include <QTableWidget>
 #include <QTemporaryDir>
 #include <QVBoxLayout>
+#include <QWindow>
 #include <QtTest>
 
 using namespace Kute;
@@ -103,11 +109,9 @@ private slots:
         QCOMPARE(pal->color(QPalette::Active, QPalette::Highlight), QColor(62, 126, 95));
         QCOMPARE(deco.focus, QColor(84, 158, 122));
 
-        // Verify Disabled color effect is distinct from Active
         QVERIFY(pal->color(QPalette::Disabled, QPalette::WindowText)
                 != pal->color(QPalette::Active, QPalette::WindowText));
 
-        // Test dynamic KDE .colors file generation (Noctalia/Matugen workflow)
         QTemporaryDir tmp;
         QVERIFY(tmp.isValid());
         const QString genPath = tmp.filePath(QStringLiteral("NoctaliaTest.colors"));
@@ -148,7 +152,6 @@ private slots:
             QVERIFY(tile.width() >= 32 && tile.height() >= 32);
         }
 
-        // Palette-aware SVG texture recoloring (.ColorScheme-Highlight / .ColorScheme-Text)
         const auto jadePal = KdeColorScheme::loadPalette(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/OsakaJade.colors"));
         QVERIFY(jadePal.has_value());
@@ -168,23 +171,62 @@ private slots:
         QVERIFY(jadeSvg.toImage() != crimsonSvg.toImage());
     }
 
+    void testRoundedBlurRegionScanlines()
+    {
+        // Radius 0 -> single full rectangle
+        const QVector<QRect> flat = WaylandBlurManager::roundedBlurRegionRects(200, 120, 0);
+        QCOMPARE(flat.size(), 1);
+        QCOMPARE(flat.first(), QRect(0, 0, 200, 120));
+
+        // Radius 8 -> 8 top strips + 1 center body + 8 bottom strips = 17 rects
+        const QVector<QRect> rounded = WaylandBlurManager::roundedBlurRegionRects(200, 120, 8);
+        QCOMPARE(rounded.size(), 17);
+        QVERIFY(rounded.first().left() > 0);
+        QVERIFY(rounded.first().width() < 200);
+        QCOMPARE(rounded.at(8), QRect(0, 8, 200, 104));
+        QCOMPARE(rounded.first().width(), rounded.last().width());
+    }
+
     void testZeroIdleCostAnimator()
     {
         KuteAnimator anim;
         QPushButton btn(QStringLiteral("Animated"));
 
-        // Reduced motion / disabled => immediate snap with zero timers
         anim.setEnabled(false);
         QCOMPARE(anim.hoverProgress(&btn, true), 1.0);
         QCOMPARE(anim.hoverProgress(&btn, false), 0.0);
 
-        // Enabled => starts smooth transition
         anim.setEnabled(true);
         anim.setDurationMs(80);
         const qreal startVal = anim.hoverProgress(&btn, true);
         QVERIFY(startVal >= 0.0 && startVal <= 1.0);
         QTest::qWait(110);
         QVERIFY(anim.hoverProgress(&btn, true) >= 0.99);
+    }
+
+    void testBlurHintPropagationToWindowHandle()
+    {
+        auto *style = new KuteStyle();
+        TextureSettings ts;
+        ts.blurBehindMenus = true;
+        ts.menuOpacity = 0.90;
+        ts.cornerRadius = 8;
+        style->setTextureSettings(ts);
+        qApp->setStyle(style);
+
+        QMenu menu;
+        menu.addAction(QStringLiteral("Test Action"));
+        menu.show();
+        QTest::qWait(15);
+
+        QVERIFY(menu.testAttribute(Qt::WA_TranslucentBackground));
+        QVERIFY(menu.windowHandle() != nullptr);
+        QCOMPARE(menu.windowHandle()->property("ENABLE_BLUR_BEHIND_HINT").toBool(), true);
+        QCOMPARE(menu.windowHandle()->property("KUTE_BLUR_CORNER_RADIUS").toInt(), 8);
+
+        style->unpolish(&menu);
+        QCOMPARE(menu.windowHandle()->property("ENABLE_BLUR_BEHIND_HINT").toBool(), false);
+        menu.close();
     }
 
     void testOffscreenStyleRenderV2()
@@ -201,7 +243,7 @@ private slots:
         ts.blend = TextureBlend::SoftLight;
         ts.surfaceMask = SurfaceAll;
         ts.windowAnchoredTiling = true;
-        ts.enableAnimations = false; // deterministic snapshot
+        ts.enableAnimations = false;
         style->setTextureSettings(ts);
 
         qApp->setStyle(style);
@@ -210,10 +252,10 @@ private slots:
         QWidget win;
         win.setAutoFillBackground(true);
         win.setPalette(*pal);
-        win.resize(580, 440);
+        win.resize(620, 520);
 
         auto *lay = new QVBoxLayout(&win);
-        lay->setContentsMargins(14, 10, 14, 14);
+        lay->setContentsMargins(14, 10, 14, 10);
         lay->setSpacing(10);
 
         auto *menuBar = new QMenuBar(&win);
@@ -222,7 +264,7 @@ private slots:
         menuBar->addMenu(QStringLiteral("Wayland"));
         lay->addWidget(menuBar);
 
-        auto *title = new QLabel(QStringLiteral("Kute v2.0 — Osaka Jade + Window-Anchored Brushed Metal"), &win);
+        auto *title = new QLabel(QStringLiteral("Kute 0.0.2 — Osaka Jade + Window-Anchored Brushed Metal"), &win);
         QFont tf = title->font();
         tf.setBold(true);
         tf.setPointSize(tf.pointSize() + 1);
@@ -233,7 +275,7 @@ private slots:
         auto *tab1 = new QWidget(tabs);
         auto *t1Lay = new QVBoxLayout(tab1);
 
-        auto *edit = new QLineEdit(QStringLiteral("ext-background-effect-v1 + Plasma 6.7 Union ready"), tab1);
+        auto *edit = new QLineEdit(QStringLiteral("ext-background-effect-v1 rounded blur + Plasma 6.7 Union"), tab1);
         t1Lay->addWidget(edit);
 
         auto *row1 = new QHBoxLayout();
@@ -266,7 +308,7 @@ private slots:
         auto *chkRow = new QHBoxLayout();
         auto *chk = new QCheckBox(QStringLiteral("Window-Anchored Texture"), grp);
         chk->setChecked(true);
-        auto *rad = new QRadioButton(QStringLiteral("Wayland Blur"), grp);
+        auto *rad = new QRadioButton(QStringLiteral("Rounded Wayland Blur"), grp);
         rad->setChecked(true);
         chkRow->addWidget(chk);
         chkRow->addWidget(rad);
@@ -280,11 +322,26 @@ private slots:
         prog->setValue(72);
         grpLay->addWidget(prog);
 
+        auto *table = new QTableWidget(2, 2, grp);
+        table->setHorizontalHeaderLabels({QStringLiteral("Surface"), QStringLiteral("Material")});
+        table->horizontalHeader()->setStretchLastSection(true);
+        table->verticalHeader()->setVisible(false);
+        table->setItem(0, 0, new QTableWidgetItem(QStringLiteral("Menus")));
+        table->setItem(0, 1, new QTableWidgetItem(QStringLiteral("Frosted Glass + Blur")));
+        table->setItem(1, 0, new QTableWidgetItem(QStringLiteral("Controls")));
+        table->setItem(1, 1, new QTableWidgetItem(QStringLiteral("Brushed Metal")));
+        table->setFixedHeight(86);
+        grpLay->addWidget(table);
+
         t1Lay->addWidget(grp);
 
-        tabs->addTab(tab1, QStringLiteral("Controls v2"));
+        tabs->addTab(tab1, QStringLiteral("Controls"));
         tabs->addTab(new QWidget(tabs), QStringLiteral("Blur && Materials"));
         lay->addWidget(tabs);
+
+        auto *statusBar = new QStatusBar(&win);
+        statusBar->showMessage(QStringLiteral("Ready — Kute 0.0.2 (Zero-Idle Animator, Rounded Blur)"));
+        lay->addWidget(statusBar);
 
         win.show();
         QTest::qWait(25);
