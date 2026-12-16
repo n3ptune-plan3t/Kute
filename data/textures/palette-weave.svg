@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <style id="current-color-scheme" type="text/css">
+    .ColorScheme-Text { color: #d8e5de; }
+    .ColorScheme-Highlight { color: #3e7e5f; }
+    .ColorScheme-Background { color: #111c18; }
+  </style>
+  <g fill="none" stroke-width="1">
+    <path class="ColorScheme-Text" stroke="currentColor" stroke-opacity="0.16"
+          d="M0 12 H48 M0 36 H48 M12 0 V48 M36 0 V48"/>
+    <path class="ColorScheme-Highlight" stroke="currentColor" stroke-opacity="0.28"
+          d="M0 24 L24 0 L48 24 L24 48 Z"/>
+    <circle class="ColorScheme-Highlight" fill="currentColor" fill-opacity="0.24" cx="24" cy="24" r="2.2"/>
+    <circle class="ColorScheme-Text" fill="currentColor" fill-opacity="0.18" cx="0" cy="0" r="1.5"/>
+    <circle class="ColorScheme-Text" fill="currentColor" fill-opacity="0.18" cx="48" cy="0" r="1.5"/>
+    <circle class="ColorScheme-Text" fill="currentColor" fill-opacity="0.18" cx="0" cy="48" r="1.5"/>
+    <circle class="ColorScheme-Text" fill="currentColor" fill-opacity="0.18" cx="48" cy="48" r="1.5"/>
+  </g>
+</svg>

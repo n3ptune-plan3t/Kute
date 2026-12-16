@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Kute Configuration
+GenericName=Qt6 Appearance & Texture Settings
+Comment=Configure Kute widget textures, KDE color schemes, fonts, and Qt6 platform theme
+Exec=kute-config
+Icon=preferences-desktop-theme
+Categories=Settings;DesktopSettings;Qt;
+Keywords=qt6;theme;style;texture;kde;fusion;qt6ct;

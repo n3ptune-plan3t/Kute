@@ -1,0 +1,454 @@
+#include "kuteconfig.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QRegularExpression>
+#include <QSettings>
+#include <QStandardPaths>
+
+namespace Kute {
+
+QSet<StyleInstance *> Config::s_styleInstances;
+
+QString Config::configDir()
+{
+    const QString envDir = qEnvironmentVariable("KUTE_CONFIG_DIR");
+    if (!envDir.isEmpty()) {
+        return envDir;
+    }
+    return QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)
+           + QStringLiteral("/kute");
+}
+
+QString Config::configFile()
+{
+    return configDir() + QStringLiteral("/kute.conf");
+}
+
+QString Config::kdeGlobalsFile()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)
+           + QStringLiteral("/kdeglobals");
+}
+
+QString Config::resolvePath(const QString &path)
+{
+    if (path.isEmpty()) {
+        return path;
+    }
+    QString out = path;
+    if (out.startsWith(QLatin1Char('~'))) {
+        out.replace(0, 1, QStandardPaths::writableLocation(QStandardPaths::HomeLocation));
+    }
+    if (out.contains(QLatin1Char('$'))) {
+        static const QRegularExpression envRe(QStringLiteral(R"(\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*)))"));
+        auto it = envRe.globalMatch(out);
+        while (it.hasNext()) {
+            const auto match = it.next();
+            const QString varName = !match.captured(1).isEmpty() ? match.captured(1) : match.captured(2);
+            const QString val = qEnvironmentVariable(varName.toUtf8().constData());
+            if (!val.isEmpty()) {
+                out.replace(match.captured(0), val);
+            }
+        }
+    }
+    return out;
+}
+
+QStringList Config::colorSchemeSearchPaths()
+{
+    QStringList paths;
+    paths << (configDir() + QStringLiteral("/colors"));
+    for (const QString &base : QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation)) {
+        paths << (base + QStringLiteral("/color-schemes"));
+        paths << (base + QStringLiteral("/kute/colors"));
+        paths << (base + QStringLiteral("/qt6ct/colors"));
+    }
+    paths << QStringLiteral(KUTE_DATADIR "/colors");
+    paths.removeDuplicates();
+    return paths;
+}
+
+QStringList Config::textureSearchPaths()
+{
+    QStringList paths;
+    paths << (configDir() + QStringLiteral("/textures"));
+    for (const QString &base : QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation)) {
+        paths << (base + QStringLiteral("/kute/textures"));
+    }
+    paths << QStringLiteral(KUTE_DATADIR "/textures");
+    paths.removeDuplicates();
+    return paths;
+}
+
+QStringList Config::iconThemeSearchPaths()
+{
+    QStringList paths;
+    const QString home = QStandardPaths::writableLocation(QStandardPaths::HomeLocation);
+    paths << (home + QStringLiteral("/.icons"));
+    for (const QString &base : QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation)) {
+        paths << (base + QStringLiteral("/icons"));
+    }
+    paths << QStringLiteral("/usr/share/pixmaps");
+    paths.removeDuplicates();
+
+    QStringList existing;
+    for (const QString &p : paths) {
+        if (QDir(p).exists()) {
+            existing << p;
+        }
+    }
+    return existing;
+}
+
+QString Config::textureTypeToString(TextureType type)
+{
+    switch (type) {
+    case TextureType::None:         return QStringLiteral("none");
+    case TextureType::PaperGrain:   return QStringLiteral("paper_grain");
+    case TextureType::BrushedMetal: return QStringLiteral("brushed_metal");
+    case TextureType::LinenWeave:   return QStringLiteral("linen_weave");
+    case TextureType::MicroDot:     return QStringLiteral("micro_dot");
+    case TextureType::FrostedGlass: return QStringLiteral("frosted_glass");
+    case TextureType::CustomImage:  return QStringLiteral("custom_image");
+    }
+    return QStringLiteral("none");
+}
+
+TextureType Config::textureTypeFromString(const QString &name)
+{
+    const QString n = name.trimmed().toLower();
+    if (n == QStringLiteral("paper_grain") || n == QStringLiteral("paper"))
+        return TextureType::PaperGrain;
+    if (n == QStringLiteral("brushed_metal") || n == QStringLiteral("brushed"))
+        return TextureType::BrushedMetal;
+    if (n == QStringLiteral("linen_weave") || n == QStringLiteral("linen"))
+        return TextureType::LinenWeave;
+    if (n == QStringLiteral("micro_dot") || n == QStringLiteral("dots"))
+        return TextureType::MicroDot;
+    if (n == QStringLiteral("frosted_glass") || n == QStringLiteral("frosted"))
+        return TextureType::FrostedGlass;
+    if (n == QStringLiteral("custom_image") || n == QStringLiteral("custom"))
+        return TextureType::CustomImage;
+    return TextureType::None;
+}
+
+QString Config::textureBlendToString(TextureBlend blend)
+{
+    switch (blend) {
+    case TextureBlend::SourceOver: return QStringLiteral("source_over");
+    case TextureBlend::Overlay:    return QStringLiteral("overlay");
+    case TextureBlend::SoftLight:  return QStringLiteral("soft_light");
+    case TextureBlend::Multiply:   return QStringLiteral("multiply");
+    }
+    return QStringLiteral("soft_light");
+}
+
+TextureBlend Config::textureBlendFromString(const QString &name)
+{
+    const QString n = name.trimmed().toLower();
+    if (n == QStringLiteral("source_over") || n == QStringLiteral("normal"))
+        return TextureBlend::SourceOver;
+    if (n == QStringLiteral("overlay"))
+        return TextureBlend::Overlay;
+    if (n == QStringLiteral("multiply"))
+        return TextureBlend::Multiply;
+    return TextureBlend::SoftLight;
+}
+
+QString Config::textureTilingToString(TextureTiling tiling)
+{
+    switch (tiling) {
+    case TextureTiling::Tile:      return QStringLiteral("tile");
+    case TextureTiling::Stretch:   return QStringLiteral("stretch");
+    case TextureTiling::NineSlice: return QStringLiteral("nine_slice");
+    }
+    return QStringLiteral("tile");
+}
+
+TextureTiling Config::textureTilingFromString(const QString &name)
+{
+    const QString n = name.trimmed().toLower();
+    if (n == QStringLiteral("stretch"))
+        return TextureTiling::Stretch;
+    if (n == QStringLiteral("nine_slice") || n == QStringLiteral("9slice"))
+        return TextureTiling::NineSlice;
+    return TextureTiling::Tile;
+}
+
+QString Config::surfaceFlagToKey(TextureSurfaceFlag flag)
+{
+    switch (flag) {
+    case SurfaceWindow:   return QStringLiteral("Window");
+    case SurfaceControls: return QStringLiteral("Controls");
+    case SurfaceMenus:    return QStringLiteral("Menus");
+    case SurfaceToolbars: return QStringLiteral("Toolbars");
+    case SurfaceInputs:   return QStringLiteral("Inputs");
+    default:              return QStringLiteral("Default");
+    }
+}
+
+ThemeSettings Config::load()
+{
+    ThemeSettings s;
+    QSettings ini(configFile(), QSettings::IniFormat);
+
+    ini.beginGroup(QStringLiteral("Appearance"));
+    s.style = ini.value(QStringLiteral("style"), s.style).toString();
+    s.customPalette = ini.value(QStringLiteral("custom_palette"), s.customPalette).toBool();
+    s.colorSchemePath = resolvePath(ini.value(QStringLiteral("color_scheme_path"), s.colorSchemePath).toString());
+    s.iconTheme = ini.value(QStringLiteral("icon_theme"), s.iconTheme).toString();
+    s.iconFallbackTheme = ini.value(QStringLiteral("icon_fallback_theme"), s.iconFallbackTheme).toString();
+    s.standardDialogs = ini.value(QStringLiteral("standard_dialogs"), s.standardDialogs).toString();
+    s.quickControlsStyle = ini.value(QStringLiteral("quick_controls_style"), s.quickControlsStyle).toString();
+    s.preferPlasmaUnion = ini.value(QStringLiteral("prefer_plasma_union"), s.preferPlasmaUnion).toBool();
+    s.syncKdeGlobals = ini.value(QStringLiteral("sync_kdeglobals"), s.syncKdeGlobals).toBool();
+    s.colorSchemePreference = static_cast<ColorSchemePreference>(
+        ini.value(QStringLiteral("color_scheme_preference"), static_cast<int>(s.colorSchemePreference)).toInt());
+    ini.endGroup();
+
+    ini.beginGroup(QStringLiteral("Fonts"));
+    s.generalFont = ini.value(QStringLiteral("general")).toString();
+    s.fixedFont = ini.value(QStringLiteral("fixed")).toString();
+    s.menuFont = ini.value(QStringLiteral("menu")).toString();
+    s.smallFont = ini.value(QStringLiteral("small")).toString();
+    s.toolbarFont = ini.value(QStringLiteral("toolbar")).toString();
+    s.titleBarFont = ini.value(QStringLiteral("titlebar")).toString();
+    ini.endGroup();
+
+    ini.beginGroup(QStringLiteral("Cursor"));
+    s.cursorTheme = ini.value(QStringLiteral("theme")).toString();
+    s.cursorSize = ini.value(QStringLiteral("size"), s.cursorSize).toInt();
+    ini.endGroup();
+
+    ini.beginGroup(QStringLiteral("Interface"));
+    s.doubleClickInterval = ini.value(QStringLiteral("double_click_interval"), s.doubleClickInterval).toInt();
+    s.cursorFlashTime = ini.value(QStringLiteral("cursor_flash_time"), s.cursorFlashTime).toInt();
+    s.wheelScrollLines = ini.value(QStringLiteral("wheel_scroll_lines"), s.wheelScrollLines).toInt();
+    s.toolButtonStyle = ini.value(QStringLiteral("toolbutton_style"), s.toolButtonStyle).toInt();
+    s.buttonBoxLayout = ini.value(QStringLiteral("buttonbox_layout"), s.buttonBoxLayout).toInt();
+    s.keyboardScheme = ini.value(QStringLiteral("keyboard_scheme"), s.keyboardScheme).toInt();
+    s.menusHaveIcons = ini.value(QStringLiteral("menus_have_icons"), s.menusHaveIcons).toBool();
+    s.dialogButtonsHaveIcons = ini.value(QStringLiteral("dialog_buttons_have_icons"), s.dialogButtonsHaveIcons).toBool();
+    s.showShortcutsInContextMenus = ini.value(QStringLiteral("show_shortcuts_in_context_menus"), s.showShortcutsInContextMenus).toBool();
+    s.hoverEffect = ini.value(QStringLiteral("hover_effect"), s.hoverEffect).toBool();
+    s.reducedMotion = ini.value(QStringLiteral("reduced_motion"), s.reducedMotion).toBool();
+    s.highContrast = ini.value(QStringLiteral("high_contrast"), s.highContrast).toBool();
+    s.styleSheets = ini.value(QStringLiteral("stylesheets")).toStringList();
+    ini.endGroup();
+
+    ini.beginGroup(QStringLiteral("Troubleshooting"));
+    s.ignoredApplications = ini.value(QStringLiteral("ignored_applications")).toStringList();
+    ini.endGroup();
+
+    ini.beginGroup(QStringLiteral("Texture"));
+    s.texture.type = textureTypeFromString(
+        ini.value(QStringLiteral("type"), textureTypeToString(s.texture.type)).toString());
+    s.texture.customImagePath = resolvePath(ini.value(QStringLiteral("custom_image_path")).toString());
+    s.texture.tiling = textureTilingFromString(
+        ini.value(QStringLiteral("tiling"), textureTilingToString(s.texture.tiling)).toString());
+    s.texture.blend = textureBlendFromString(
+        ini.value(QStringLiteral("blend"), textureBlendToString(s.texture.blend)).toString());
+    s.texture.opacity = qBound(0.0, ini.value(QStringLiteral("opacity"), s.texture.opacity).toDouble(), 1.0);
+    s.texture.scale = qBound(0.25, ini.value(QStringLiteral("scale"), s.texture.scale).toDouble(), 4.0);
+    s.texture.surfaceMask = ini.value(QStringLiteral("surface_mask"), s.texture.surfaceMask).toUInt();
+    s.texture.cornerRadius = qBound(0, ini.value(QStringLiteral("corner_radius"), s.texture.cornerRadius).toInt(), 16);
+    s.texture.borderContrast = qBound(0.3, ini.value(QStringLiteral("border_contrast"), s.texture.borderContrast).toDouble(), 2.0);
+    s.texture.sheenStrength = qBound(0.0, ini.value(QStringLiteral("sheen_strength"), s.texture.sheenStrength).toDouble(), 0.35);
+    s.texture.flatToolbars = ini.value(QStringLiteral("flat_toolbars"), s.texture.flatToolbars).toBool();
+    s.texture.slimScrollBars = ini.value(QStringLiteral("slim_scrollbars"), s.texture.slimScrollBars).toBool();
+    s.texture.windowAnchoredTiling = ini.value(QStringLiteral("window_anchored_tiling"), s.texture.windowAnchoredTiling).toBool();
+    s.texture.blurBehindMenus = ini.value(QStringLiteral("blur_behind_menus"), s.texture.blurBehindMenus).toBool();
+    s.texture.blurBehindWindows = ini.value(QStringLiteral("blur_behind_windows"), s.texture.blurBehindWindows).toBool();
+    s.texture.menuOpacity = qBound(0.45, ini.value(QStringLiteral("menu_opacity"), s.texture.menuOpacity).toDouble(), 1.0);
+    s.texture.windowOpacity = qBound(0.60, ini.value(QStringLiteral("window_opacity"), s.texture.windowOpacity).toDouble(), 1.0);
+    s.texture.enableAnimations = ini.value(QStringLiteral("enable_animations"), s.texture.enableAnimations).toBool();
+    s.texture.animationDurationMs = qBound(0, ini.value(QStringLiteral("animation_duration_ms"), s.texture.animationDurationMs).toInt(), 400);
+    ini.endGroup();
+
+    // Load optional per-surface material overrides: [TextureSurface:<Role>]
+    const TextureSurfaceFlag roles[] = {SurfaceWindow, SurfaceControls, SurfaceMenus, SurfaceToolbars, SurfaceInputs};
+    for (TextureSurfaceFlag role : roles) {
+        const QString group = QStringLiteral("TextureSurface_") + surfaceFlagToKey(role);
+        if (ini.childGroups().contains(group)) {
+            ini.beginGroup(group);
+            TextureProfile prof = s.texture.profileForSurface(role);
+            if (ini.contains(QStringLiteral("type"))) {
+                prof.type = textureTypeFromString(ini.value(QStringLiteral("type")).toString());
+            }
+            if (ini.contains(QStringLiteral("custom_image_path"))) {
+                prof.customImagePath = resolvePath(ini.value(QStringLiteral("custom_image_path")).toString());
+            }
+            if (ini.contains(QStringLiteral("tiling"))) {
+                prof.tiling = textureTilingFromString(ini.value(QStringLiteral("tiling")).toString());
+            }
+            if (ini.contains(QStringLiteral("blend"))) {
+                prof.blend = textureBlendFromString(ini.value(QStringLiteral("blend")).toString());
+            }
+            if (ini.contains(QStringLiteral("opacity"))) {
+                prof.opacity = qBound(0.0, ini.value(QStringLiteral("opacity")).toDouble(), 1.0);
+            }
+            if (ini.contains(QStringLiteral("scale"))) {
+                prof.scale = qBound(0.25, ini.value(QStringLiteral("scale")).toDouble(), 4.0);
+            }
+            s.texture.surfaceOverrides.insert(static_cast<unsigned int>(role), prof);
+            ini.endGroup();
+        }
+    }
+
+    return s;
+}
+
+ThemeSettings Config::loadForApplication(const QString &appName)
+{
+    ThemeSettings s = load();
+    if (appName.isEmpty()) {
+        return s;
+    }
+
+    QSettings ini(configFile(), QSettings::IniFormat);
+    const QString group = QStringLiteral("AppOverride_") + appName;
+    if (!ini.childGroups().contains(group)) {
+        return s;
+    }
+
+    ini.beginGroup(group);
+    if (ini.contains(QStringLiteral("texture_type"))) {
+        s.texture.type = textureTypeFromString(ini.value(QStringLiteral("texture_type")).toString());
+    }
+    if (ini.contains(QStringLiteral("texture_opacity"))) {
+        s.texture.opacity = qBound(0.0, ini.value(QStringLiteral("texture_opacity")).toDouble(), 1.0);
+    }
+    if (ini.contains(QStringLiteral("blur_behind_menus"))) {
+        s.texture.blurBehindMenus = ini.value(QStringLiteral("blur_behind_menus")).toBool();
+    }
+    if (ini.contains(QStringLiteral("blur_behind_windows"))) {
+        s.texture.blurBehindWindows = ini.value(QStringLiteral("blur_behind_windows")).toBool();
+    }
+    if (ini.contains(QStringLiteral("corner_radius"))) {
+        s.texture.cornerRadius = qBound(0, ini.value(QStringLiteral("corner_radius")).toInt(), 16);
+    }
+    if (ini.contains(QStringLiteral("enable_animations"))) {
+        s.texture.enableAnimations = ini.value(QStringLiteral("enable_animations")).toBool();
+    }
+    if (ini.contains(QStringLiteral("color_scheme_path"))) {
+        s.customPalette = true;
+        s.colorSchemePath = resolvePath(ini.value(QStringLiteral("color_scheme_path")).toString());
+    }
+    ini.endGroup();
+    return s;
+}
+
+bool Config::save(const ThemeSettings &s)
+{
+    QDir().mkpath(configDir());
+    QSettings ini(configFile(), QSettings::IniFormat);
+
+    ini.beginGroup(QStringLiteral("Appearance"));
+    ini.setValue(QStringLiteral("style"), s.style);
+    ini.setValue(QStringLiteral("custom_palette"), s.customPalette);
+    ini.setValue(QStringLiteral("color_scheme_path"), s.colorSchemePath);
+    ini.setValue(QStringLiteral("icon_theme"), s.iconTheme);
+    ini.setValue(QStringLiteral("icon_fallback_theme"), s.iconFallbackTheme);
+    ini.setValue(QStringLiteral("standard_dialogs"), s.standardDialogs);
+    ini.setValue(QStringLiteral("quick_controls_style"), s.quickControlsStyle);
+    ini.setValue(QStringLiteral("prefer_plasma_union"), s.preferPlasmaUnion);
+    ini.setValue(QStringLiteral("sync_kdeglobals"), s.syncKdeGlobals);
+    ini.setValue(QStringLiteral("color_scheme_preference"), static_cast<int>(s.colorSchemePreference));
+    ini.endGroup();
+
+    ini.beginGroup(QStringLiteral("Fonts"));
+    ini.setValue(QStringLiteral("general"), s.generalFont);
+    ini.setValue(QStringLiteral("fixed"), s.fixedFont);
+    ini.setValue(QStringLiteral("menu"), s.menuFont);
+    ini.setValue(QStringLiteral("small"), s.smallFont);
+    ini.setValue(QStringLiteral("toolbar"), s.toolbarFont);
+    ini.setValue(QStringLiteral("titlebar"), s.titleBarFont);
+    ini.endGroup();
+
+    ini.beginGroup(QStringLiteral("Cursor"));
+    ini.setValue(QStringLiteral("theme"), s.cursorTheme);
+    ini.setValue(QStringLiteral("size"), s.cursorSize);
+    ini.endGroup();
+
+    ini.beginGroup(QStringLiteral("Interface"));
+    ini.setValue(QStringLiteral("double_click_interval"), s.doubleClickInterval);
+    ini.setValue(QStringLiteral("cursor_flash_time"), s.cursorFlashTime);
+    ini.setValue(QStringLiteral("wheel_scroll_lines"), s.wheelScrollLines);
+    ini.setValue(QStringLiteral("toolbutton_style"), s.toolButtonStyle);
+    ini.setValue(QStringLiteral("buttonbox_layout"), s.buttonBoxLayout);
+    ini.setValue(QStringLiteral("keyboard_scheme"), s.keyboardScheme);
+    ini.setValue(QStringLiteral("menus_have_icons"), s.menusHaveIcons);
+    ini.setValue(QStringLiteral("dialog_buttons_have_icons"), s.dialogButtonsHaveIcons);
+    ini.setValue(QStringLiteral("show_shortcuts_in_context_menus"), s.showShortcutsInContextMenus);
+    ini.setValue(QStringLiteral("hover_effect"), s.hoverEffect);
+    ini.setValue(QStringLiteral("reduced_motion"), s.reducedMotion);
+    ini.setValue(QStringLiteral("high_contrast"), s.highContrast);
+    ini.setValue(QStringLiteral("stylesheets"), s.styleSheets);
+    ini.endGroup();
+
+    ini.beginGroup(QStringLiteral("Troubleshooting"));
+    ini.setValue(QStringLiteral("ignored_applications"), s.ignoredApplications);
+    ini.endGroup();
+
+    ini.beginGroup(QStringLiteral("Texture"));
+    ini.setValue(QStringLiteral("type"), textureTypeToString(s.texture.type));
+    ini.setValue(QStringLiteral("custom_image_path"), s.texture.customImagePath);
+    ini.setValue(QStringLiteral("tiling"), textureTilingToString(s.texture.tiling));
+    ini.setValue(QStringLiteral("blend"), textureBlendToString(s.texture.blend));
+    ini.setValue(QStringLiteral("opacity"), s.texture.opacity);
+    ini.setValue(QStringLiteral("scale"), s.texture.scale);
+    ini.setValue(QStringLiteral("surface_mask"), s.texture.surfaceMask);
+    ini.setValue(QStringLiteral("corner_radius"), s.texture.cornerRadius);
+    ini.setValue(QStringLiteral("border_contrast"), s.texture.borderContrast);
+    ini.setValue(QStringLiteral("sheen_strength"), s.texture.sheenStrength);
+    ini.setValue(QStringLiteral("flat_toolbars"), s.texture.flatToolbars);
+    ini.setValue(QStringLiteral("slim_scrollbars"), s.texture.slimScrollBars);
+    ini.setValue(QStringLiteral("window_anchored_tiling"), s.texture.windowAnchoredTiling);
+    ini.setValue(QStringLiteral("blur_behind_menus"), s.texture.blurBehindMenus);
+    ini.setValue(QStringLiteral("blur_behind_windows"), s.texture.blurBehindWindows);
+    ini.setValue(QStringLiteral("menu_opacity"), s.texture.menuOpacity);
+    ini.setValue(QStringLiteral("window_opacity"), s.texture.windowOpacity);
+    ini.setValue(QStringLiteral("enable_animations"), s.texture.enableAnimations);
+    ini.setValue(QStringLiteral("animation_duration_ms"), s.texture.animationDurationMs);
+    ini.endGroup();
+
+    for (auto it = s.texture.surfaceOverrides.constBegin(); it != s.texture.surfaceOverrides.constEnd(); ++it) {
+        const QString group = QStringLiteral("TextureSurface_")
+                              + surfaceFlagToKey(static_cast<TextureSurfaceFlag>(it.key()));
+        ini.beginGroup(group);
+        ini.setValue(QStringLiteral("type"), textureTypeToString(it.value().type));
+        ini.setValue(QStringLiteral("custom_image_path"), it.value().customImagePath);
+        ini.setValue(QStringLiteral("tiling"), textureTilingToString(it.value().tiling));
+        ini.setValue(QStringLiteral("blend"), textureBlendToString(it.value().blend));
+        ini.setValue(QStringLiteral("opacity"), it.value().opacity);
+        ini.setValue(QStringLiteral("scale"), it.value().scale);
+        ini.endGroup();
+    }
+
+    ini.sync();
+    return ini.status() == QSettings::NoError;
+}
+
+void Config::registerStyleInstance(StyleInstance *instance)
+{
+    if (instance) {
+        s_styleInstances.insert(instance);
+    }
+}
+
+void Config::unregisterStyleInstance(StyleInstance *instance)
+{
+    s_styleInstances.remove(instance);
+}
+
+void Config::reloadStyleInstances()
+{
+    for (StyleInstance *instance : std::as_const(s_styleInstances)) {
+        instance->reloadSettings();
+    }
+}
+
+} // namespace Kute

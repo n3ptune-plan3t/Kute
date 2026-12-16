@@ -1,0 +1,80 @@
+#pragma once
+
+#include "kdecolorscheme.h"
+#include "kuteanimator.h"
+#include "kuteconfig.h"
+#include "textureengine.h"
+
+#include <QProxyStyle>
+
+namespace Kute {
+
+class KuteStyle : public QProxyStyle, public StyleInstance {
+    Q_OBJECT
+
+public:
+    explicit KuteStyle();
+    ~KuteStyle() override;
+
+    void reloadSettings() override;
+    void setTextureSettings(const TextureSettings &settings);
+    const TextureSettings &textureSettings() const { return m_texture.settings(); }
+
+    void polish(QWidget *widget) override;
+    void unpolish(QWidget *widget) override;
+    void polish(QPalette &palette) override;
+
+    void drawPrimitive(PrimitiveElement element,
+                       const QStyleOption *option,
+                       QPainter *painter,
+                       const QWidget *widget = nullptr) const override;
+
+    void drawControl(ControlElement element,
+                     const QStyleOption *option,
+                     QPainter *painter,
+                     const QWidget *widget = nullptr) const override;
+
+    void drawComplexControl(ComplexControl control,
+                            const QStyleOptionComplex *option,
+                            QPainter *painter,
+                            const QWidget *widget = nullptr) const override;
+
+    int pixelMetric(PixelMetric metric,
+                    const QStyleOption *option = nullptr,
+                    const QWidget *widget = nullptr) const override;
+
+    int styleHint(StyleHint hint,
+                  const QStyleOption *option = nullptr,
+                  const QWidget *widget = nullptr,
+                  QStyleHintReturn *returnData = nullptr) const override;
+
+    QSize sizeFromContents(ContentsType type,
+                           const QStyleOption *option,
+                           const QSize &size,
+                           const QWidget *widget = nullptr) const override;
+
+private:
+    QColor accentColor(const QPalette &pal) const;
+    QColor borderColor(const QPalette &pal, qreal focusAmt, qreal hoverAmt, bool enabled) const;
+    void paintSpecularSheen(QPainter *painter, const QRectF &rect, const QPainterPath &clip, bool sunken) const;
+    void drawArrowGlyph(QPainter *painter, const QRectF &rect, PrimitiveElement dir, const QColor &color) const;
+
+    TextureEngine m_texture;
+    KdeDecorationColors m_decorations;
+    mutable KuteAnimator m_animator;
+};
+
+class KuteProxyStyle : public QProxyStyle, public StyleInstance {
+    Q_OBJECT
+
+public:
+    explicit KuteProxyStyle();
+    ~KuteProxyStyle() override;
+
+    void reloadSettings() override;
+
+private:
+    QString m_activeStyleName;
+};
+
+} // namespace Kute
