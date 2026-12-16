@@ -1,19 +1,27 @@
 #include "configwindow.h"
 #include "kdecolorscheme.h"
+#include "kutestyle.h"
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QColorDialog>
 #include <QComboBox>
 #include <QDial>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFontDialog>
 #include <QFormLayout>
+#include <QFrame>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QHeaderView>
+#include <QIcon>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
+#include <QMenuBar>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QRadioButton>
@@ -23,16 +31,69 @@
 #include <QSplitter>
 #include <QStatusBar>
 #include <QStyleFactory>
+#include <QTabBar>
 #include <QTabWidget>
+#include <QTableWidget>
+#include <QToolBar>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 namespace Kute {
 
+namespace {
+
+void applyStyleRecursively(QWidget *root, QStyle *style)
+{
+    if (!root || !style) {
+        return;
+    }
+    root->setStyle(style);
+    const auto children = root->findChildren<QWidget *>();
+    for (QWidget *child : children) {
+        child->setStyle(style);
+    }
+}
+
+void applyPaletteRecursively(QWidget *root, const QPalette &pal)
+{
+    if (!root) {
+        return;
+    }
+    root->setPalette(pal);
+    const auto children = root->findChildren<QWidget *>();
+    for (QWidget *child : children) {
+        child->setPalette(pal);
+    }
+}
+
+QIcon previewIcon(const QString &themeName, QStyle::StandardPixmap fallback, QStyle *style)
+{
+    QIcon ic = QIcon::fromTheme(themeName);
+    if (!ic.isNull()) {
+        return ic;
+    }
+    return style ? style->standardIcon(fallback) : QApplication::style()->standardIcon(fallback);
+}
+
+QString findBundledScheme(const QString &fileName)
+{
+    for (const QString &dir : Config::colorSchemeSearchPaths()) {
+        const QString candidate = dir + QLatin1Char('/') + fileName;
+        if (QFileInfo::exists(candidate)) {
+            return QFileInfo(candidate).canonicalFilePath();
+        }
+    }
+    return {};
+}
+
+} // namespace
+
 ConfigWindow::ConfigWindow(QWidget *parent)
     : QMainWindow(parent)
+    , m_previewStyle(std::make_unique<KuteStyle>())
 {
     setWindowTitle(QStringLiteral("Kute Configuration (v%1)").arg(QStringLiteral(KUTE_VERSION)));
-    resize(980, 660);
+    resize(1120, 700);
 
     auto *central = new QWidget(this);
     auto *rootLayout = new QVBoxLayout(central);
@@ -47,7 +108,7 @@ ConfigWindow::ConfigWindow(QWidget *parent)
     splitter->addWidget(tabs);
     splitter->addWidget(buildPreviewPanel());
     splitter->setStretchFactor(0, 3);
-    splitter->setStretchFactor(1, 2);
+    splitter->setStretchFactor(1, 3);
 
     rootLayout->addWidget(splitter, 1);
 
@@ -68,10 +129,30 @@ ConfigWindow::ConfigWindow(QWidget *parent)
     updateLivePreview();
 }
 
+ConfigWindow::~ConfigWindow()
+{
+    // Detach preview widgets from m_previewStyle before unique_ptr destroys it
+    if (m_previewBox) {
+        applyStyleRecursively(m_previewBox, qApp->style());
+    }
+}
+
 QWidget *ConfigWindow::buildAppearanceTab()
 {
     auto *page = new QWidget(this);
     auto *form = new QFormLayout(page);
+
+    auto *presetRow = new QHBoxLayout();
+    auto addPresetBtn = [&](const QString &label, const QString &key) {
+        auto *btn = new QPushButton(label, page);
+        connect(btn, &QPushButton::clicked, this, [this, key]() { applyQuickPreset(key); });
+        presetRow->addWidget(btn);
+    };
+    addPresetBtn(QStringLiteral("Kute Dark"), QStringLiteral("kute-dark"));
+    addPresetBtn(QStringLiteral("Kute Light"), QStringLiteral("kute-light"));
+    addPresetBtn(QStringLiteral("Osaka Jade"), QStringLiteral("osaka-jade-metal"));
+    addPresetBtn(QStringLiteral("Frosted"), QStringLiteral("frosted-minimal"));
+    form->addRow(QStringLiteral("Quick Presets:"), presetRow);
 
     m_styleCombo = new QComboBox(page);
     QStringList styles = QStyleFactory::keys();
@@ -92,6 +173,19 @@ QWidget *ConfigWindow::buildAppearanceTab()
         m_schemeCombo->addItem(info.name + tag, info.filePath);
     }
     form->addRow(QStringLiteral("Color Scheme:"), m_schemeCombo);
+
+    auto *accentRow = new QHBoxLayout();
+    m_accentColorBtn = new QPushButton(QStringLiteral("Scheme Default"), page);
+    m_accentResetBtn = new QPushButton(QStringLiteral("Reset"), page);
+    connect(m_accentColorBtn, &QPushButton::clicked, this, &ConfigWindow::pickAccentColor);
+    connect(m_accentResetBtn, &QPushButton::clicked, this, [this]() {
+        m_accentOverride.clear();
+        refreshAccentButton();
+        updateLivePreview();
+    });
+    accentRow->addWidget(m_accentColorBtn, 1);
+    accentRow->addWidget(m_accentResetBtn);
+    form->addRow(QStringLiteral("Accent Override:"), accentRow);
 
     m_colorSchemePrefCombo = new QComboBox(page);
     m_colorSchemePrefCombo->addItem(QStringLiteral("Auto (from active palette)"), int(ColorSchemePreference::AutoFromPalette));
@@ -170,7 +264,7 @@ QWidget *ConfigWindow::buildTextureTab()
     auto *pathRow = new QHBoxLayout();
     m_texPathEdit = new QLineEdit(page);
     m_texPathEdit->setPlaceholderText(QStringLiteral("/path/to/texture.png or palette-aware .svg"));
-    auto *browseBtn = new QPushButton(QStringLiteral("Browse..."), page);
+    auto *browseBtn = new QPushButton(QStringLiteral("..."), page);
     connect(browseBtn, &QPushButton::clicked, this, &ConfigWindow::browseCustomTexture);
     pathRow->addWidget(m_texPathEdit, 1);
     pathRow->addWidget(browseBtn);
@@ -265,13 +359,26 @@ QWidget *ConfigWindow::buildTextureTab()
     form->addRow(blurBox);
 
     connect(m_surfaceTargetCombo, &QComboBox::currentIndexChanged, this, &ConfigWindow::onSurfaceTargetChanged);
+    connect(m_surfaceOverrideCheck, &QCheckBox::toggled, this, &ConfigWindow::updateLivePreview);
     connect(m_texOpacitySlider, &QSlider::valueChanged, this, [this](int v) {
         m_texOpacityLabel->setText(QString::number(v) + QLatin1Char('%'));
         updateLivePreview();
     });
     connect(m_texTypeCombo, &QComboBox::currentIndexChanged, this, &ConfigWindow::updateLivePreview);
     connect(m_texBlendCombo, &QComboBox::currentIndexChanged, this, &ConfigWindow::updateLivePreview);
+    connect(m_texTilingCombo, &QComboBox::currentIndexChanged, this, &ConfigWindow::updateLivePreview);
+    connect(m_texScaleSpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &ConfigWindow::updateLivePreview);
     connect(m_cornerRadiusSpin, &QSpinBox::valueChanged, this, &ConfigWindow::updateLivePreview);
+    connect(m_borderContrastSpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &ConfigWindow::updateLivePreview);
+    connect(m_sheenSpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &ConfigWindow::updateLivePreview);
+    connect(m_surfWindowCheck, &QCheckBox::toggled, this, &ConfigWindow::updateLivePreview);
+    connect(m_surfControlsCheck, &QCheckBox::toggled, this, &ConfigWindow::updateLivePreview);
+    connect(m_surfMenusCheck, &QCheckBox::toggled, this, &ConfigWindow::updateLivePreview);
+    connect(m_surfToolbarsCheck, &QCheckBox::toggled, this, &ConfigWindow::updateLivePreview);
+    connect(m_surfInputsCheck, &QCheckBox::toggled, this, &ConfigWindow::updateLivePreview);
+    connect(m_windowAnchoredCheck, &QCheckBox::toggled, this, &ConfigWindow::updateLivePreview);
+    connect(m_flatToolbarsCheck, &QCheckBox::toggled, this, &ConfigWindow::updateLivePreview);
+    connect(m_slimScrollBarsCheck, &QCheckBox::toggled, this, &ConfigWindow::updateLivePreview);
 
     scroll->setWidget(page);
     return scroll;
@@ -282,11 +389,17 @@ QWidget *ConfigWindow::buildFontsIconsTab()
     auto *page = new QWidget(this);
     auto *form = new QFormLayout(page);
 
+    m_overrideFontsCheck = new QCheckBox(
+        QStringLiteral("Override system/Fontconfig fonts (uncheck to leave desktop fonts untouched)"), page);
+    form->addRow(QString(), m_overrideFontsCheck);
+
     auto addFontRow = [&](const QString &label, QLineEdit *&edit) {
         auto *row = new QHBoxLayout();
         edit = new QLineEdit(page);
         auto *btn = new QPushButton(QStringLiteral("Choose..."), page);
         connect(btn, &QPushButton::clicked, this, [this, edit, label]() { pickFont(edit, label); });
+        connect(m_overrideFontsCheck, &QCheckBox::toggled, edit, &QWidget::setEnabled);
+        connect(m_overrideFontsCheck, &QCheckBox::toggled, btn, &QWidget::setEnabled);
         row->addWidget(edit, 1);
         row->addWidget(btn);
         form->addRow(label, row);
@@ -297,16 +410,32 @@ QWidget *ConfigWindow::buildFontsIconsTab()
     addFontRow(QStringLiteral("Menu Font:"), m_menuFontEdit);
     addFontRow(QStringLiteral("Small Font:"), m_smallFontEdit);
 
-    m_iconThemeEdit = new QLineEdit(page);
-    m_iconThemeEdit->setPlaceholderText(QStringLiteral("e.g. Fluent-dark, breeze-dark, Papirus"));
-    form->addRow(QStringLiteral("Icon Theme:"), m_iconThemeEdit);
+    const QStringList iconThemes = Config::discoverIconThemes();
+    m_iconThemeCombo = new QComboBox(page);
+    m_iconThemeCombo->setEditable(true);
+    m_iconThemeCombo->addItem(QString());
+    m_iconThemeCombo->addItems(iconThemes);
+    m_iconThemeCombo->lineEdit()->setPlaceholderText(QStringLiteral("System default (e.g. breeze-dark, Papirus)"));
+    form->addRow(QStringLiteral("Icon Theme:"), m_iconThemeCombo);
 
-    m_iconFallbackEdit = new QLineEdit(page);
-    form->addRow(QStringLiteral("Fallback Icon Theme:"), m_iconFallbackEdit);
+    m_iconFallbackCombo = new QComboBox(page);
+    m_iconFallbackCombo->setEditable(true);
+    m_iconFallbackCombo->addItem(QStringLiteral("breeze"));
+    m_iconFallbackCombo->addItem(QStringLiteral("breeze-dark"));
+    for (const QString &t : iconThemes) {
+        if (m_iconFallbackCombo->findText(t) < 0) {
+            m_iconFallbackCombo->addItem(t);
+        }
+    }
+    form->addRow(QStringLiteral("Fallback Icon Theme:"), m_iconFallbackCombo);
 
-    m_cursorThemeEdit = new QLineEdit(page);
-    m_cursorThemeEdit->setPlaceholderText(QStringLiteral("e.g. breeze_cursors, Bibata-Modern-Classic"));
-    form->addRow(QStringLiteral("Cursor Theme:"), m_cursorThemeEdit);
+    const QStringList cursorThemes = Config::discoverCursorThemes();
+    m_cursorThemeCombo = new QComboBox(page);
+    m_cursorThemeCombo->setEditable(true);
+    m_cursorThemeCombo->addItem(QString());
+    m_cursorThemeCombo->addItems(cursorThemes);
+    m_cursorThemeCombo->lineEdit()->setPlaceholderText(QStringLiteral("System default (e.g. breeze_cursors, Bibata)"));
+    form->addRow(QStringLiteral("Cursor Theme:"), m_cursorThemeCombo);
 
     m_cursorSizeSpin = new QSpinBox(page);
     m_cursorSizeSpin->setRange(16, 64);
@@ -354,59 +483,235 @@ QWidget *ConfigWindow::buildInterfaceTab()
 
 QWidget *ConfigWindow::buildPreviewPanel()
 {
-    m_previewBox = new QGroupBox(QStringLiteral("Live Kute v2 Preview"), this);
-    m_previewBox->setAutoFillBackground(true);
+    auto *outerFrame = new QFrame(this);
+    outerFrame->setFrameShape(QFrame::StyledPanel);
+    outerFrame->setAutoFillBackground(true);
+    m_previewBox = outerFrame;
+
     auto *lay = new QVBoxLayout(m_previewBox);
+    lay->setContentsMargins(10, 8, 10, 8);
+    lay->setSpacing(6);
 
-    auto *edit = new QLineEdit(QStringLiteral("Crisp 1.25x Wayland Typography"), m_previewBox);
-    lay->addWidget(edit);
+    auto *menuBar = new QMenuBar(m_previewBox);
+    auto *fileMenu = menuBar->addMenu(QStringLiteral("File"));
+    auto *openAct = fileMenu->addAction(
+        previewIcon(QStringLiteral("document-open"), QStyle::SP_DialogOpenButton, m_previewStyle.get()),
+        QStringLiteral("Open\tCtrl+O"));
+    auto *saveAct = fileMenu->addAction(
+        previewIcon(QStringLiteral("document-save"), QStyle::SP_DialogSaveButton, m_previewStyle.get()),
+        QStringLiteral("Save\tCtrl+S"));
+    fileMenu->addSeparator();
+    auto *checkAct = fileMenu->addAction(QStringLiteral("Live Texture Tiling"));
+    checkAct->setCheckable(true);
+    checkAct->setChecked(true);
+    menuBar->addMenu(QStringLiteral("Appearance"));
+    menuBar->addMenu(QStringLiteral("Wayland"));
+    lay->addWidget(menuBar);
 
-    auto *combo = new QComboBox(m_previewBox);
-    combo->addItems({QStringLiteral("Osaka Jade"), QStringLiteral("Breeze Dark"), QStringLiteral("Kute Light")});
-    lay->addWidget(combo);
+    auto *toolBar = new QToolBar(m_previewBox);
+    toolBar->setIconSize(QSize(18, 18));
+    toolBar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    auto *splitBtn = new QToolButton(toolBar);
+    splitBtn->setIcon(previewIcon(QStringLiteral("preferences-desktop-theme"), QStyle::SP_DesktopIcon, m_previewStyle.get()));
+    splitBtn->setText(QStringLiteral("Preset"));
+    splitBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    splitBtn->setPopupMode(QToolButton::MenuButtonPopup);
+    auto *presetMenu = new QMenu(splitBtn);
+    presetMenu->addAction(QStringLiteral("Kute Dark"));
+    presetMenu->addAction(QStringLiteral("Kute Light"));
+    splitBtn->setMenu(presetMenu);
+    toolBar->addWidget(splitBtn);
+    toolBar->addSeparator();
+    toolBar->addAction(openAct);
+    toolBar->addAction(saveAct);
+    lay->addWidget(toolBar);
 
-    auto *spinRow = new QHBoxLayout();
-    auto *spin = new QSpinBox(m_previewBox);
+    m_previewHeader = new QLabel(QStringLiteral("Live Kute Preview"), m_previewBox);
+    QFont hf = m_previewHeader->font();
+    hf.setBold(true);
+    m_previewHeader->setFont(hf);
+    lay->addWidget(m_previewHeader);
+
+    auto *tabs = new QTabWidget(m_previewBox);
+    tabs->setTabsClosable(true);
+    auto *tab1 = new QWidget(tabs);
+    auto *t1Lay = new QVBoxLayout(tab1);
+    t1Lay->setSpacing(6);
+
+    auto *editRow = new QHBoxLayout();
+    auto *edit = new QLineEdit(QStringLiteral("Hover icons, tabs & buttons to test light/dark contrast"), tab1);
+    auto *dotsBtn = new QPushButton(QStringLiteral("..."), tab1);
+    editRow->addWidget(edit, 1);
+    editRow->addWidget(dotsBtn);
+    t1Lay->addLayout(editRow);
+
+    auto *row1 = new QHBoxLayout();
+    auto *combo = new QComboBox(tab1);
+    combo->addItems({QStringLiteral("Paper Grain"), QStringLiteral("Brushed Metal"), QStringLiteral("Frosted Glass")});
+    auto *spin = new QSpinBox(tab1);
     spin->setRange(0, 100);
-    spin->setValue(42);
-    auto *dial = new QDial(m_previewBox);
+    spin->setValue(50);
+    spin->setSuffix(QStringLiteral("%"));
+    auto *dial = new QDial(tab1);
     dial->setRange(0, 100);
-    dial->setValue(42);
-    dial->setFixedSize(44, 44);
+    dial->setValue(50);
+    dial->setFixedSize(40, 40);
     connect(dial, &QDial::valueChanged, spin, &QSpinBox::setValue);
     connect(spin, qOverload<int>(&QSpinBox::valueChanged), dial, &QDial::setValue);
-    spinRow->addWidget(spin, 1);
-    spinRow->addWidget(dial);
-    lay->addLayout(spinRow);
+    row1->addWidget(combo, 2);
+    row1->addWidget(spin, 1);
+    row1->addWidget(dial);
+    t1Lay->addLayout(row1);
+
+    auto *grp = new QGroupBox(QStringLiteral("Grouped Surface Controls"), tab1);
+    grp->setCheckable(true);
+    grp->setChecked(true);
+    auto *grpLay = new QVBoxLayout(grp);
+    grpLay->setSpacing(6);
 
     auto *btnRow = new QHBoxLayout();
-    auto *normalBtn = new QPushButton(QStringLiteral("Standard"), m_previewBox);
-    auto *defaultBtn = new QPushButton(QStringLiteral("Primary Action"), m_previewBox);
+    auto *normalBtn = new QPushButton(QStringLiteral("Secondary"), grp);
+    auto *defaultBtn = new QPushButton(
+        previewIcon(QStringLiteral("dialog-ok-apply"), QStyle::SP_DialogApplyButton, m_previewStyle.get()),
+        QStringLiteral("Primary Action"), grp);
     defaultBtn->setDefault(true);
     btnRow->addWidget(normalBtn);
     btnRow->addWidget(defaultBtn);
-    lay->addLayout(btnRow);
+    grpLay->addLayout(btnRow);
 
-    auto *chk = new QCheckBox(QStringLiteral("Window-anchored seamless texture"), m_previewBox);
+    auto *chkRow = new QHBoxLayout();
+    auto *chk = new QCheckBox(QStringLiteral("Window-Anchored"), grp);
     chk->setChecked(true);
-    lay->addWidget(chk);
-
-    auto *rad = new QRadioButton(QStringLiteral("Wayland blur + KDE ColorScheme"), m_previewBox);
+    auto *rad = new QRadioButton(QStringLiteral("Wayland Blur"), grp);
     rad->setChecked(true);
-    lay->addWidget(rad);
+    chkRow->addWidget(chk);
+    chkRow->addWidget(rad);
+    grpLay->addLayout(chkRow);
 
-    auto *slider = new QSlider(Qt::Horizontal, m_previewBox);
+    auto *slider = new QSlider(Qt::Horizontal, grp);
     slider->setRange(0, 100);
-    slider->setValue(68);
-    lay->addWidget(slider);
+    slider->setValue(50);
+    grpLay->addWidget(slider);
 
-    auto *prog = new QProgressBar(m_previewBox);
-    prog->setValue(68);
+    auto *prog = new QProgressBar(grp);
+    prog->setValue(50);
     connect(slider, &QSlider::valueChanged, prog, &QProgressBar::setValue);
-    lay->addWidget(prog);
+    grpLay->addWidget(prog);
 
-    lay->addStretch(1);
+    auto *table = new QTableWidget(2, 2, grp);
+    table->setAlternatingRowColors(true);
+    table->setHorizontalHeaderLabels({QStringLiteral("Surface"), QStringLiteral("Material")});
+    table->horizontalHeader()->setStretchLastSection(true);
+    table->verticalHeader()->setVisible(false);
+    table->setItem(0, 0, new QTableWidgetItem(QStringLiteral("Menus")));
+    table->setItem(0, 1, new QTableWidgetItem(QStringLiteral("Frosted Glass + Blur")));
+    table->setItem(1, 0, new QTableWidgetItem(QStringLiteral("Controls")));
+    table->setItem(1, 1, new QTableWidgetItem(QStringLiteral("Paper Grain + Top Rim")));
+    table->setSortingEnabled(true);
+    table->sortByColumn(0, Qt::AscendingOrder);
+    table->setFixedHeight(84);
+    grpLay->addWidget(table);
+
+    t1Lay->addWidget(grp);
+
+    tabs->addTab(tab1, QStringLiteral("Controls"));
+    auto *tab2 = new QWidget(tabs);
+    auto *t2Lay = new QVBoxLayout(tab2);
+    t2Lay->addWidget(new QLabel(QStringLiteral("Hover tab close buttons, menus, and toolbar icons to verify live contrast."), tab2));
+    t2Lay->addStretch(1);
+    tabs->addTab(tab2, QStringLiteral("Materials"));
+    lay->addWidget(tabs, 1);
+
+    auto *sb = new QStatusBar(m_previewBox);
+    sb->showMessage(QStringLiteral("Live Kute %1 Preview (changes apply immediately here)").arg(QStringLiteral(KUTE_VERSION)));
+    lay->addWidget(sb);
+
+    applyStyleRecursively(m_previewBox, m_previewStyle.get());
     return m_previewBox;
+}
+
+void ConfigWindow::refreshAccentButton()
+{
+    if (!m_accentColorBtn) {
+        return;
+    }
+    const QColor c(m_accentOverride);
+    if (c.isValid()) {
+        m_accentColorBtn->setText(c.name(QColor::HexRgb).toUpper());
+        const QString fg = (c.lightnessF() < 0.56) ? QStringLiteral("#f5f7f9") : QStringLiteral("#1c2024");
+        m_accentColorBtn->setStyleSheet(
+            QStringLiteral("QPushButton { background-color: %1; color: %2; border-radius: 6px; padding: 4px 10px; }")
+                .arg(c.name(QColor::HexRgb), fg));
+        m_accentResetBtn->setEnabled(true);
+    } else {
+        m_accentColorBtn->setText(QStringLiteral("Scheme Default (Click to Override)"));
+        m_accentColorBtn->setStyleSheet(QString());
+        m_accentResetBtn->setEnabled(false);
+    }
+}
+
+void ConfigWindow::pickAccentColor()
+{
+    const QColor initial = QColor(m_accentOverride).isValid()
+                               ? QColor(m_accentOverride)
+                               : palette().color(QPalette::Highlight);
+    const QColor chosen = QColorDialog::getColor(initial, this, QStringLiteral("Select Accent Color Override"));
+    if (chosen.isValid()) {
+        m_accentOverride = chosen.name(QColor::HexRgb);
+        refreshAccentButton();
+        updateLivePreview();
+    }
+}
+
+void ConfigWindow::applyQuickPreset(const QString &presetKey)
+{
+    auto selectScheme = [&](const QString &fileName) {
+        const QString path = findBundledScheme(fileName);
+        if (path.isEmpty()) {
+            return;
+        }
+        m_customPaletteCheck->setChecked(true);
+        int idx = m_schemeCombo->findData(path);
+        if (idx < 0) {
+            m_schemeCombo->addItem(KdeColorScheme::schemeDisplayName(path) + QStringLiteral(" [KDE]"), path);
+            idx = m_schemeCombo->count() - 1;
+        }
+        m_schemeCombo->setCurrentIndex(idx);
+    };
+
+    m_styleCombo->setCurrentText(QStringLiteral("Kute"));
+    m_accentOverride.clear();
+    refreshAccentButton();
+
+    if (presetKey == QStringLiteral("kute-dark")) {
+        selectScheme(QStringLiteral("KuteDark.colors"));
+        m_texTypeCombo->setCurrentIndex(m_texTypeCombo->findData(int(TextureType::PaperGrain)));
+        m_texOpacitySlider->setValue(6);
+        m_cornerRadiusSpin->setValue(7);
+        m_blurMenusCheck->setChecked(true);
+        m_blurWindowsCheck->setChecked(false);
+    } else if (presetKey == QStringLiteral("kute-light")) {
+        selectScheme(QStringLiteral("KuteLight.colors"));
+        m_texTypeCombo->setCurrentIndex(m_texTypeCombo->findData(int(TextureType::PaperGrain)));
+        m_texOpacitySlider->setValue(5);
+        m_cornerRadiusSpin->setValue(7);
+        m_blurMenusCheck->setChecked(true);
+        m_blurWindowsCheck->setChecked(false);
+    } else if (presetKey == QStringLiteral("osaka-jade-metal")) {
+        selectScheme(QStringLiteral("OsakaJade.colors"));
+        m_texTypeCombo->setCurrentIndex(m_texTypeCombo->findData(int(TextureType::BrushedMetal)));
+        m_texOpacitySlider->setValue(14);
+        m_cornerRadiusSpin->setValue(7);
+        m_blurMenusCheck->setChecked(true);
+        m_blurWindowsCheck->setChecked(false);
+    } else if (presetKey == QStringLiteral("frosted-minimal")) {
+        m_texTypeCombo->setCurrentIndex(m_texTypeCombo->findData(int(TextureType::FrostedGlass)));
+        m_texOpacitySlider->setValue(10);
+        m_cornerRadiusSpin->setValue(8);
+        m_blurMenusCheck->setChecked(true);
+        m_blurWindowsCheck->setChecked(true);
+    }
+    updateLivePreview();
 }
 
 void ConfigWindow::loadProfileIntoUi(const TextureProfile &profile)
@@ -434,7 +739,6 @@ TextureProfile ConfigWindow::collectProfileFromUi() const
 
 void ConfigWindow::onSurfaceTargetChanged(int index)
 {
-    // Persist edits made to the previous target in m_settings
     const TextureProfile edited = collectProfileFromUi();
     if (m_activeSurfaceTarget == 0) {
         m_settings.texture.type = edited.type;
@@ -481,6 +785,8 @@ void ConfigWindow::loadIntoUi()
     m_customPaletteCheck->setChecked(m_settings.customPalette);
     const int schemeIdx = m_schemeCombo->findData(m_settings.colorSchemePath);
     m_schemeCombo->setCurrentIndex(schemeIdx >= 0 ? schemeIdx : 0);
+    m_accentOverride = m_settings.accentColorOverride;
+    refreshAccentButton();
     m_colorSchemePrefCombo->setCurrentIndex(
         m_colorSchemePrefCombo->findData(int(m_settings.colorSchemePreference)));
     m_dialogsCombo->setCurrentText(m_settings.standardDialogs);
@@ -515,13 +821,19 @@ void ConfigWindow::loadIntoUi()
     m_blurWindowsCheck->setChecked(m_settings.texture.blurBehindWindows);
     m_windowOpacitySpin->setValue(m_settings.texture.windowOpacity);
 
+    m_overrideFontsCheck->setChecked(m_settings.overrideFonts);
     m_generalFontEdit->setText(m_settings.generalFont);
     m_fixedFontEdit->setText(m_settings.fixedFont);
     m_menuFontEdit->setText(m_settings.menuFont);
     m_smallFontEdit->setText(m_settings.smallFont);
-    m_iconThemeEdit->setText(m_settings.iconTheme);
-    m_iconFallbackEdit->setText(m_settings.iconFallbackTheme);
-    m_cursorThemeEdit->setText(m_settings.cursorTheme);
+    m_generalFontEdit->setEnabled(m_settings.overrideFonts);
+    m_fixedFontEdit->setEnabled(m_settings.overrideFonts);
+    m_menuFontEdit->setEnabled(m_settings.overrideFonts);
+    m_smallFontEdit->setEnabled(m_settings.overrideFonts);
+
+    m_iconThemeCombo->setCurrentText(m_settings.iconTheme);
+    m_iconFallbackCombo->setCurrentText(m_settings.iconFallbackTheme);
+    m_cursorThemeCombo->setCurrentText(m_settings.cursorTheme);
     m_cursorSizeSpin->setValue(m_settings.cursorSize);
 
     m_wheelLinesSpin->setValue(m_settings.wheelScrollLines);
@@ -540,6 +852,7 @@ ThemeSettings ConfigWindow::collectFromUi() const
     s.style = m_styleCombo->currentText();
     s.customPalette = m_customPaletteCheck->isChecked();
     s.colorSchemePath = m_schemeCombo->currentData().toString();
+    s.accentColorOverride = m_accentOverride;
     s.colorSchemePreference = static_cast<ColorSchemePreference>(m_colorSchemePrefCombo->currentData().toInt());
     s.standardDialogs = m_dialogsCombo->currentText();
     s.quickControlsStyle = m_quickStyleCombo->currentText().trimmed();
@@ -580,13 +893,14 @@ ThemeSettings ConfigWindow::collectFromUi() const
     s.texture.blurBehindWindows = m_blurWindowsCheck->isChecked();
     s.texture.windowOpacity = m_windowOpacitySpin->value();
 
+    s.overrideFonts = m_overrideFontsCheck->isChecked();
     s.generalFont = m_generalFontEdit->text().trimmed();
     s.fixedFont = m_fixedFontEdit->text().trimmed();
     s.menuFont = m_menuFontEdit->text().trimmed();
     s.smallFont = m_smallFontEdit->text().trimmed();
-    s.iconTheme = m_iconThemeEdit->text().trimmed();
-    s.iconFallbackTheme = m_iconFallbackEdit->text().trimmed();
-    s.cursorTheme = m_cursorThemeEdit->text().trimmed();
+    s.iconTheme = m_iconThemeCombo->currentText().trimmed();
+    s.iconFallbackTheme = m_iconFallbackCombo->currentText().trimmed();
+    s.cursorTheme = m_cursorThemeCombo->currentText().trimmed();
     s.cursorSize = m_cursorSizeSpin->value();
 
     s.wheelScrollLines = m_wheelLinesSpin->value();
@@ -611,7 +925,7 @@ void ConfigWindow::applyAndSave()
     Config::reloadStyleInstances();
     updateLivePreview();
     statusBar()->showMessage(
-        saved ? QStringLiteral("Saved v2 configuration & triggered live reload.")
+        saved ? QStringLiteral("Saved configuration & triggered live reload.")
               : QStringLiteral("Failed to write configuration file."),
         3000
     );
@@ -619,16 +933,50 @@ void ConfigWindow::applyAndSave()
 
 void ConfigWindow::updateLivePreview()
 {
-    if (!m_previewBox) {
+    if (!m_previewBox || !m_previewStyle) {
         return;
     }
     const ThemeSettings s = collectFromUi();
+    m_previewStyle->setTextureSettings(s.texture);
+
+    QPalette pal = qApp->palette();
+    QString schemeLabel = QStringLiteral("System Palette");
     if (s.customPalette && !s.colorSchemePath.isEmpty()) {
-        if (const auto pal = KdeColorScheme::loadPalette(s.colorSchemePath)) {
-            m_previewBox->setPalette(*pal);
+        if (const auto loaded = KdeColorScheme::loadPalette(s.colorSchemePath)) {
+            pal = *loaded;
+            schemeLabel = KdeColorScheme::schemeDisplayName(s.colorSchemePath);
+        }
+    } else if (const auto loaded = KdeColorScheme::loadFromKdeGlobals()) {
+        pal = *loaded;
+    }
+
+    if (!s.accentColorOverride.isEmpty()) {
+        const QColor acc(s.accentColorOverride);
+        if (acc.isValid()) {
+            const QColor hlText = (acc.lightnessF() < 0.56) ? QColor(245, 247, 249) : QColor(28, 32, 36);
+            pal.setColor(QPalette::Active, QPalette::Highlight, acc);
+            pal.setColor(QPalette::Inactive, QPalette::Highlight, acc);
+            pal.setColor(QPalette::Active, QPalette::HighlightedText, hlText);
+            pal.setColor(QPalette::Inactive, QPalette::HighlightedText, hlText);
+            pal.setColor(QPalette::Active, QPalette::Link, acc);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+            pal.setColor(QPalette::Active, QPalette::Accent, acc);
+            pal.setColor(QPalette::Inactive, QPalette::Accent, acc);
+#endif
         }
     }
+
+    if (m_previewHeader) {
+        m_previewHeader->setText(QStringLiteral("Live Kute Preview — %1 (%2)")
+                                     .arg(schemeLabel, Config::textureTypeToString(s.texture.type)));
+    }
+
+    applyPaletteRecursively(m_previewBox, pal);
     m_previewBox->update();
+    const auto children = m_previewBox->findChildren<QWidget *>();
+    for (QWidget *child : children) {
+        child->update();
+    }
 }
 
 void ConfigWindow::browseCustomTexture()

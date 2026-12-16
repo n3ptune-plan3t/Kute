@@ -2,6 +2,14 @@ add_executable(kute-config
     configwindow.h
     configwindow.cpp
     main.cpp
+    ../style/textureengine.cpp
+    ../style/kuteanimator.cpp
+    ../style/kutestyle.cpp
+)
+
+target_include_directories(kute-config
+    PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/style
 )
 
 target_link_libraries(kute-config
@@ -9,7 +17,13 @@ target_link_libraries(kute-config
         Qt6::Core
         Qt6::Gui
         Qt6::Widgets
+        $<TARGET_NAME_IF_EXISTS:Qt6::Svg>
         kute-common
+)
+
+target_compile_definitions(kute-config
+    PRIVATE
+        $<$<TARGET_EXISTS:Qt6::Svg>:KUTE_HAS_SVG>
 )
 
 add_executable(kute-ctl

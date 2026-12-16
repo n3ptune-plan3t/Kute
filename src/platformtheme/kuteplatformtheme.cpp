@@ -316,7 +316,7 @@ const QPalette *KutePlatformTheme::palette(Palette type) const
 
 const QFont *KutePlatformTheme::font(Font type) const
 {
-    if (m_isIgnored) {
+    if (m_isIgnored || !m_settings.overrideFonts) {
         return QGenericUnixTheme::font(type);
     }
     switch (type) {
@@ -533,12 +533,27 @@ void KutePlatformTheme::readSettings()
         m_palette = KdeColorScheme::loadFromKdeGlobals();
     }
 
-    // Apply XDG Portal accent color when following portal and accent is valid
-    if (m_settings.colorSchemePreference == ColorSchemePreference::FollowPortal
-        && m_portalAccentColor.isValid() && m_palette.has_value()) {
-        m_palette->setColor(QPalette::Active, QPalette::Highlight, m_portalAccentColor);
+    // Apply explicit user accent override or XDG Portal accent color
+    QColor customAccent;
+    if (!m_settings.accentColorOverride.isEmpty()) {
+        const QColor parsed(m_settings.accentColorOverride);
+        if (parsed.isValid()) {
+            customAccent = parsed;
+        }
+    } else if (m_settings.colorSchemePreference == ColorSchemePreference::FollowPortal
+               && m_portalAccentColor.isValid()) {
+        customAccent = m_portalAccentColor;
+    }
+    if (customAccent.isValid() && m_palette.has_value()) {
+        const QColor hlText = (customAccent.lightnessF() < 0.56) ? QColor(245, 247, 249) : QColor(28, 32, 36);
+        m_palette->setColor(QPalette::Active, QPalette::Highlight, customAccent);
+        m_palette->setColor(QPalette::Inactive, QPalette::Highlight, customAccent);
+        m_palette->setColor(QPalette::Active, QPalette::HighlightedText, hlText);
+        m_palette->setColor(QPalette::Inactive, QPalette::HighlightedText, hlText);
+        m_palette->setColor(QPalette::Active, QPalette::Link, customAccent);
 #if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
-        m_palette->setColor(QPalette::Active, QPalette::Accent, m_portalAccentColor);
+        m_palette->setColor(QPalette::Active, QPalette::Accent, customAccent);
+        m_palette->setColor(QPalette::Inactive, QPalette::Accent, customAccent);
 #endif
     }
 

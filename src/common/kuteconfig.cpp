@@ -207,9 +207,11 @@ ThemeSettings Config::load()
     s.syncKdeGlobals = ini.value(QStringLiteral("sync_kdeglobals"), s.syncKdeGlobals).toBool();
     s.colorSchemePreference = static_cast<ColorSchemePreference>(
         ini.value(QStringLiteral("color_scheme_preference"), static_cast<int>(s.colorSchemePreference)).toInt());
+    s.accentColorOverride = ini.value(QStringLiteral("accent_color_override"), s.accentColorOverride).toString().trimmed();
     ini.endGroup();
 
     ini.beginGroup(QStringLiteral("Fonts"));
+    s.overrideFonts = ini.value(QStringLiteral("override_fonts"), s.overrideFonts).toBool();
     s.generalFont = ini.value(QStringLiteral("general")).toString();
     s.fixedFont = ini.value(QStringLiteral("fixed")).toString();
     s.menuFont = ini.value(QStringLiteral("menu")).toString();
@@ -357,9 +359,11 @@ bool Config::save(const ThemeSettings &s)
     ini.setValue(QStringLiteral("prefer_plasma_union"), s.preferPlasmaUnion);
     ini.setValue(QStringLiteral("sync_kdeglobals"), s.syncKdeGlobals);
     ini.setValue(QStringLiteral("color_scheme_preference"), static_cast<int>(s.colorSchemePreference));
+    ini.setValue(QStringLiteral("accent_color_override"), s.accentColorOverride);
     ini.endGroup();
 
     ini.beginGroup(QStringLiteral("Fonts"));
+    ini.setValue(QStringLiteral("override_fonts"), s.overrideFonts);
     ini.setValue(QStringLiteral("general"), s.generalFont);
     ini.setValue(QStringLiteral("fixed"), s.fixedFont);
     ini.setValue(QStringLiteral("menu"), s.menuFont);
@@ -430,6 +434,57 @@ bool Config::save(const ThemeSettings &s)
 
     ini.sync();
     return ini.status() == QSettings::NoError;
+}
+
+QStringList Config::discoverIconThemes()
+{
+    QSet<QString> found;
+    for (const QString &base : iconThemeSearchPaths()) {
+        QDir dir(base);
+        if (!dir.exists()) {
+            continue;
+        }
+        const QStringList entries = dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+        for (const QString &name : entries) {
+            if (name == QStringLiteral("default") || name == QStringLiteral("hicolor")) {
+                continue;
+            }
+            const QString idxPath = dir.filePath(name + QStringLiteral("/index.theme"));
+            if (QFileInfo::exists(idxPath)) {
+                QSettings idx(idxPath, QSettings::IniFormat);
+                idx.beginGroup(QStringLiteral("Icon Theme"));
+                const bool hasDirs = !idx.value(QStringLiteral("Directories")).toString().isEmpty();
+                const bool hidden = idx.value(QStringLiteral("Hidden"), false).toBool();
+                idx.endGroup();
+                if (hasDirs && !hidden) {
+                    found.insert(name);
+                }
+            }
+        }
+    }
+    QStringList out = found.values();
+    out.sort(Qt::CaseInsensitive);
+    return out;
+}
+
+QStringList Config::discoverCursorThemes()
+{
+    QSet<QString> found;
+    for (const QString &base : iconThemeSearchPaths()) {
+        QDir dir(base);
+        if (!dir.exists()) {
+            continue;
+        }
+        const QStringList entries = dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+        for (const QString &name : entries) {
+            if (QDir(dir.filePath(name + QStringLiteral("/cursors"))).exists()) {
+                found.insert(name);
+            }
+        }
+    }
+    QStringList out = found.values();
+    out.sort(Qt::CaseInsensitive);
+    return out;
 }
 
 void Config::registerStyleInstance(StyleInstance *instance)

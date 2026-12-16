@@ -15,7 +15,56 @@
 #include <QSvgRenderer>
 #endif
 
+#ifdef KUTE_HAS_ZLIB
+#include <zlib.h>
+#endif
+
 namespace Kute {
+
+namespace {
+
+QByteArray readSvgBytes(const QString &svgPath)
+{
+    QFile f(svgPath);
+    if (!f.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    const QByteArray raw = f.readAll();
+    if (raw.size() >= 2
+        && static_cast<unsigned char>(raw.at(0)) == 0x1f
+        && static_cast<unsigned char>(raw.at(1)) == 0x8b) {
+#ifdef KUTE_HAS_ZLIB
+        z_stream zs{};
+        zs.next_in = reinterpret_cast<Bytef *>(const_cast<char *>(raw.constData()));
+        zs.avail_in = static_cast<uInt>(raw.size());
+        if (inflateInit2(&zs, 16 + MAX_WBITS) != Z_OK) {
+            return {};
+        }
+        QByteArray out;
+        char chunk[16384];
+        int ret = Z_OK;
+        while (ret == Z_OK) {
+            zs.next_out = reinterpret_cast<Bytef *>(chunk);
+            zs.avail_out = sizeof(chunk);
+            ret = inflate(&zs, Z_NO_FLUSH);
+            const qsizetype produced = static_cast<qsizetype>(sizeof(chunk) - zs.avail_out);
+            if (produced > 0) {
+                out.append(chunk, produced);
+            }
+            if (out.size() > 8 * 1024 * 1024) {
+                break; // Guard against malformed decompression bombs
+            }
+        }
+        inflateEnd(&zs);
+        return (ret == Z_STREAM_END) ? out : QByteArray();
+#else
+        return {};
+#endif
+    }
+    return raw;
+}
+
+} // namespace
 
 SvgColorIconEngine::SvgColorIconEngine(const QString &iconName)
     : m_iconName(iconName)
@@ -114,13 +163,26 @@ QByteArray SvgColorIconEngine::injectColorSchemeCss(const QByteArray &svgBytes, 
     }
 
     const QPalette pal = QGuiApplication::palette();
+    const bool isDark = KdeColorScheme::isDarkPalette(pal);
     const QPalette::ColorGroup group = (mode == QIcon::Disabled) ? QPalette::Disabled : QPalette::Active;
+
+    // Keep QIcon::Active (hover) crisp at WindowText so light-mode icons never wash out;
+    // switch to HighlightedText only when explicitly QIcon::Selected (on accent fills).
     const QColor textColor = (mode == QIcon::Selected)
                                  ? pal.color(group, QPalette::HighlightedText)
                                  : pal.color(group, QPalette::WindowText);
     const QColor bgColor = pal.color(group, QPalette::Window);
-    const QColor highlightColor = pal.color(group, QPalette::Highlight);
-    const QColor btnText = pal.color(group, QPalette::ButtonText);
+    const QColor highlightColor = (mode == QIcon::Selected)
+                                      ? pal.color(group, QPalette::HighlightedText)
+                                      : pal.color(group, QPalette::Highlight);
+    const QColor btnText = (mode == QIcon::Selected)
+                               ? pal.color(group, QPalette::HighlightedText)
+                               : pal.color(group, QPalette::ButtonText);
+
+    // Calm mineral semantic tones matching KuteDark / KuteLight
+    const QString posHex = isDark ? QStringLiteral("#74b88e") : QStringLiteral("#347650");
+    const QString neuHex = isDark ? QStringLiteral("#d1a768") : QStringLiteral("#8a5b22");
+    const QString negHex = isDark ? QStringLiteral("#ce7a78") : QStringLiteral("#a44444");
 
     const QString css = QStringLiteral(
         "<style id=\"current-color-scheme\" type=\"text/css\">"
@@ -128,11 +190,11 @@ QByteArray SvgColorIconEngine::injectColorSchemeCss(const QByteArray &svgBytes, 
         ".ColorScheme-Background { color:%2; }"
         ".ColorScheme-Highlight { color:%3; }"
         ".ColorScheme-ButtonText { color:%4; }"
-        ".ColorScheme-PositiveText { color:#27ae60; }"
-        ".ColorScheme-NeutralText { color:#f67400; }"
-        ".ColorScheme-NegativeText { color:#da4453; }"
+        ".ColorScheme-PositiveText { color:%5; }"
+        ".ColorScheme-NeutralText { color:%6; }"
+        ".ColorScheme-NegativeText { color:%7; }"
         "</style>")
-        .arg(textColor.name(), bgColor.name(), highlightColor.name(), btnText.name());
+        .arg(textColor.name(), bgColor.name(), highlightColor.name(), btnText.name(), posHex, neuHex, negHex);
 
     QString xml = QString::fromUtf8(svgBytes);
     static const QRegularExpression existingStyleRe(
@@ -177,15 +239,12 @@ QPixmap SvgColorIconEngine::scaledPixmap(const QSize &size, QIcon::Mode mode, QI
             return cached;
         }
 
-        const bool isCompressed = svgPath.endsWith(QStringLiteral(".svgz"), Qt::CaseInsensitive);
         QSvgRenderer renderer;
-        if (isCompressed) {
-            renderer.load(svgPath);
+        const QByteArray rawSvg = readSvgBytes(svgPath);
+        if (!rawSvg.isEmpty()) {
+            renderer.load(injectColorSchemeCss(rawSvg, mode));
         } else {
-            QFile f(svgPath);
-            if (f.open(QIODevice::ReadOnly)) {
-                renderer.load(injectColorSchemeCss(f.readAll(), mode));
-            }
+            renderer.load(svgPath);
         }
 
         if (renderer.isValid()) {

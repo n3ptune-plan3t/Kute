@@ -21,6 +21,8 @@ static void printUsage(QTextStream &out)
         << "  kute-ctl doctor\n"
         << "  kute-ctl list-schemes\n"
         << "  kute-ctl apply-preset <kute-dark|kute-light|osaka-jade-metal|frosted-minimal|high-contrast-paper>\n"
+        << "  kute-ctl toggle-theme\n"
+        << "  kute-ctl set-accent <#RRGGBB|none>\n"
         << "  kute-ctl set-scheme <path-to-.colors-or-.conf>\n"
         << "  kute-ctl set-style <Kute|Fusion|Breeze|...>\n"
         << "  kute-ctl set-texture <none|paper_grain|brushed_metal|linen_weave|micro_dot|frosted_glass|custom_image> [opacity] [custom-path]\n"
@@ -255,6 +257,41 @@ int main(int argc, char *argv[])
 
     if (cmd == QStringLiteral("apply-preset") && args.size() >= 3) {
         return applyPreset(args.at(2), out, err);
+    }
+
+    if (cmd == QStringLiteral("toggle-theme")) {
+        const ThemeSettings s = Config::load();
+        bool currentlyDark = true;
+        if (s.customPalette && !s.colorSchemePath.isEmpty()) {
+            if (const auto pal = KdeColorScheme::loadPalette(s.colorSchemePath)) {
+                currentlyDark = KdeColorScheme::isDarkPalette(*pal);
+            }
+        } else if (const auto pal = KdeColorScheme::loadFromKdeGlobals()) {
+            currentlyDark = KdeColorScheme::isDarkPalette(*pal);
+        }
+        return applyPreset(currentlyDark ? QStringLiteral("kute-light") : QStringLiteral("kute-dark"), out, err);
+    }
+
+    if (cmd == QStringLiteral("set-accent") && args.size() >= 3) {
+        ThemeSettings s = Config::load();
+        const QString val = args.at(2).trimmed();
+        if (val.compare(QStringLiteral("none"), Qt::CaseInsensitive) == 0
+            || val.compare(QStringLiteral("default"), Qt::CaseInsensitive) == 0) {
+            s.accentColorOverride.clear();
+        } else {
+            const QColor c(val);
+            if (!c.isValid()) {
+                err << "Invalid color (expected #RRGGBB or 'none'): " << val << "\n";
+                return 1;
+            }
+            s.accentColorOverride = c.name(QColor::HexRgb);
+        }
+        if (!Config::save(s)) {
+            err << "Failed to save config\n";
+            return 1;
+        }
+        out << "Accent override: " << (s.accentColorOverride.isEmpty() ? QStringLiteral("(scheme default)") : s.accentColorOverride) << "\n";
+        return 0;
     }
 
     if (cmd == QStringLiteral("status")) {

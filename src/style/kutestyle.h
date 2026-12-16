@@ -53,6 +53,10 @@ public:
                            const QSize &size,
                            const QWidget *widget = nullptr) const override;
 
+    QPixmap generatedIconPixmap(QIcon::Mode iconMode,
+                                const QPixmap &pixmap,
+                                const QStyleOption *opt) const override;
+
 protected:
     bool eventFilter(QObject *obj, QEvent *event) override;
 

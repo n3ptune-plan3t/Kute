@@ -3,30 +3,36 @@
 #include "kuteconfig.h"
 
 #include <QMainWindow>
+#include <memory>
 
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
 class QLabel;
 class QLineEdit;
+class QPushButton;
 class QSlider;
 class QSpinBox;
 class QWidget;
 
 namespace Kute {
 
+class KuteStyle;
+
 class ConfigWindow : public QMainWindow {
     Q_OBJECT
 
 public:
     explicit ConfigWindow(QWidget *parent = nullptr);
-    ~ConfigWindow() override = default;
+    ~ConfigWindow() override;
 
 private slots:
     void applyAndSave();
     void updateLivePreview();
     void browseCustomTexture();
     void pickFont(QLineEdit *target, const QString &title);
+    void pickAccentColor();
+    void applyQuickPreset(const QString &presetKey);
     void onSurfaceTargetChanged(int index);
 
 private:
@@ -40,14 +46,18 @@ private:
     void loadProfileIntoUi(const TextureProfile &profile);
     TextureProfile collectProfileFromUi() const;
     ThemeSettings collectFromUi() const;
+    void refreshAccentButton();
 
     ThemeSettings m_settings;
     unsigned int m_activeSurfaceTarget = 0; // 0 = Global default, else TextureSurfaceFlag
+    QString m_accentOverride;
 
     // Appearance tab
     QComboBox *m_styleCombo = nullptr;
     QCheckBox *m_customPaletteCheck = nullptr;
     QComboBox *m_schemeCombo = nullptr;
+    QPushButton *m_accentColorBtn = nullptr;
+    QPushButton *m_accentResetBtn = nullptr;
     QComboBox *m_dialogsCombo = nullptr;
     QComboBox *m_quickStyleCombo = nullptr;
     QCheckBox *m_preferUnionCheck = nullptr;
@@ -81,13 +91,14 @@ private:
     QDoubleSpinBox *m_windowOpacitySpin = nullptr;
 
     // Fonts & Icons tab
+    QCheckBox *m_overrideFontsCheck = nullptr;
     QLineEdit *m_generalFontEdit = nullptr;
     QLineEdit *m_fixedFontEdit = nullptr;
     QLineEdit *m_menuFontEdit = nullptr;
     QLineEdit *m_smallFontEdit = nullptr;
-    QLineEdit *m_iconThemeEdit = nullptr;
-    QLineEdit *m_iconFallbackEdit = nullptr;
-    QLineEdit *m_cursorThemeEdit = nullptr;
+    QComboBox *m_iconThemeCombo = nullptr;
+    QComboBox *m_iconFallbackCombo = nullptr;
+    QComboBox *m_cursorThemeCombo = nullptr;
     QSpinBox *m_cursorSizeSpin = nullptr;
 
     // Interface & Motion tab
@@ -100,8 +111,10 @@ private:
     QCheckBox *m_reducedMotionCheck = nullptr;
     QCheckBox *m_highContrastCheck = nullptr;
 
-    // Preview panel
+    // Preview panel with dedicated live KuteStyle instance
     QWidget *m_previewBox = nullptr;
+    QLabel *m_previewHeader = nullptr;
+    std::unique_ptr<KuteStyle> m_previewStyle;
 };
 
 } // namespace Kute

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 project(kute
-    VERSION 0.0.4
+    VERSION 0.0.5
     DESCRIPTION "Modern texture-capable Qt6 Fusion alternative, Wayland blur/CSD engine, and KDE-integrated platform theme"
     LANGUAGES C CXX
 )
@@ -32,6 +32,7 @@ add_compile_options(
 
 find_package(Qt6 6.4 CONFIG REQUIRED COMPONENTS Core Gui Widgets)
 find_package(Qt6 6.4 CONFIG OPTIONAL_COMPONENTS Svg DBus QuickControls2 WaylandClient Test)
+find_package(ZLIB QUIET)
 
 if(Qt6_VERSION VERSION_GREATER_EQUAL 6.10)
     find_package(Qt6 6.10 CONFIG REQUIRED COMPONENTS GuiPrivate OPTIONAL_COMPONENTS WidgetsPrivate WaylandClientPrivate)
@@ -97,6 +98,7 @@ message(STATUS "=== Kute ${PROJECT_VERSION} Configuration ===")
 message(STATUS "  Qt6 version          : ${Qt6_VERSION}")
 message(STATUS "  Plugin install dir   : ${PLUGINDIR}")
 message(STATUS "  Qt6::Svg             : ${Qt6Svg_FOUND}")
+message(STATUS "  ZLIB (.svgz icons)   : ${ZLIB_FOUND}")
 message(STATUS "  Qt6::DBus            : ${Qt6DBus_FOUND}")
 message(STATUS "  Qt6::QuickControls2  : ${Qt6QuickControls2_FOUND}")
 message(STATUS "  Wayland Blur (ext+kde): ${KUTE_HAVE_WAYLAND_BLUR}")

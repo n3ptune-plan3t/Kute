@@ -366,14 +366,18 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         const QRectF r = TextureEngine::snappedRect(QRectF(option->rect).adjusted(1.5, 1.5, -1.5, -1.5), painter);
         const QPainterPath path = roundedRectPath(r, radius);
 
-        // Apple HIG prominent primary CTA vs calm elevated secondary button
-        QColor fill = (isDefault && enabled)
+        // Apple + KDE HIG: prominent primary CTA in active windows, calm muted surface in inactive windows
+        const bool isActiveWin = (option->state & State_Active);
+        const bool primaryProminent = isDefault && enabled && isActiveWin;
+        QColor fill = primaryProminent
                           ? pal.color(QPalette::Highlight)
-                          : pal.color(QPalette::Button);
+                          : (isDefault && enabled
+                                 ? mix(pal.color(QPalette::Button), pal.color(QPalette::Highlight), 0.14)
+                                 : pal.color(QPalette::Button));
         if (sunken) {
-            fill = isDefault ? mix(fill, Qt::black, 0.18) : mix(fill, accentColor(pal), 0.22);
+            fill = primaryProminent ? mix(fill, Qt::black, 0.18) : mix(fill, accentColor(pal), 0.22);
         } else if (hoverAmt > 0.001) {
-            fill = isDefault
+            fill = primaryProminent
                        ? mix(fill, isDark ? Qt::white : Qt::black, 0.08 * hoverAmt)
                        : mix(fill, pal.color(QPalette::ButtonText), 0.06 * hoverAmt);
         } else if (!enabled) {
@@ -384,13 +388,13 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         painter->setRenderHint(QPainter::Antialiasing, true);
         paintFocusHalo(painter, path, pal, focusAmt, penW);
         painter->fillPath(path, fill);
-        m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, isDefault ? 0.95 : 1.1, widget, &pal);
+        m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, primaryProminent ? 0.95 : 1.1, widget, &pal);
         paintSpecularSheen(painter, r, path, sunken);
         if (!sunken && enabled) {
             paintTopInnerHighlight(painter, r, path, isDark);
         }
 
-        const QColor border = (isDefault && enabled)
+        const QColor border = primaryProminent
                                   ? mix(fill, isDark ? Qt::white : Qt::black, 0.14)
                                   : borderColor(pal, focusAmt, hoverAmt, enabled);
         painter->setPen(QPen(border, focusAmt > 0.2 ? penW * 1.4 : penW));
@@ -407,11 +411,14 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         }
         const QRectF r = TextureEngine::snappedRect(QRectF(option->rect).adjusted(1.0, 1.0, -1.0, -1.0), painter);
         const QPainterPath path = roundedRectPath(r, qMax(3.0, radius - 1.0));
-        QColor fill = pal.color(QPalette::Button);
+        const bool isAutoRaise = (option->state & State_AutoRaise);
+        QColor fill = isAutoRaise ? pal.color(QPalette::Window) : pal.color(QPalette::Button);
         if (sunken) {
-            fill = mix(fill, accentColor(pal), 0.24);
+            fill = mix(fill, accentColor(pal), isDark ? 0.24 : 0.16);
         } else if (hoverAmt > 0.001) {
-            fill = mix(fill, pal.color(QPalette::ButtonText), 0.07 * hoverAmt);
+            const qreal tint = isAutoRaise ? (isDark ? 0.11 : 0.06) : (isDark ? 0.08 : 0.05);
+            fill = mix(fill, pal.color(QPalette::WindowText), tint * hoverAmt);
+            fill = mix(fill, accentColor(pal), 0.04 * hoverAmt);
         }
 
         painter->save();
@@ -604,8 +611,10 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         }
         const QRectF r = QRectF(option->rect).adjusted(2.0, 1.0, -2.0, -1.0);
         const QPainterPath path = roundedRectPath(r, qMax(3.0, radius - 2.0));
-        QColor fill = selected ? pal.color(QPalette::Highlight)
-                               : mix(pal.color(QPalette::Base), pal.color(QPalette::Text), 0.08);
+        QColor fill = selected
+                          ? pal.color(QPalette::Highlight)
+                          : mix(mix(pal.color(QPalette::Base), pal.color(QPalette::Text), 0.05),
+                                accentColor(pal), 0.06);
         if (selected && !(option->state & State_Active)) {
             fill = mix(fill, pal.color(QPalette::Window), 0.38);
         }
@@ -625,9 +634,40 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         }
         const bool open = option->state & State_Open;
         const bool rtl = option->direction == Qt::RightToLeft;
+        const bool selected = (option->state & State_Selected) && (option->state & State_Active);
         const PrimitiveElement dir = open ? PE_IndicatorArrowDown
                                           : (rtl ? PE_IndicatorArrowLeft : PE_IndicatorArrowRight);
-        drawArrowGlyph(painter, QRectF(option->rect), dir, pal.color(QPalette::WindowText));
+        const QColor arrowCol = selected ? pal.color(QPalette::HighlightedText)
+                                         : (enabled ? pal.color(QPalette::WindowText)
+                                                    : pal.color(QPalette::Disabled, QPalette::WindowText));
+        drawArrowGlyph(painter, QRectF(option->rect), dir, arrowCol);
+        return;
+    }
+
+    case PE_IndicatorTabClose: {
+        const QRectF r = QRectF(option->rect).adjusted(2.0, 2.0, -2.0, -2.0);
+        const bool isHot = enabled && (option->state & State_MouseOver);
+        const bool isDown = enabled && (option->state & State_Sunken);
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing, true);
+        if (isHot || isDown) {
+            QColor pill = mix(pal.color(QPalette::Window), pal.color(QPalette::WindowText),
+                              isDown ? 0.22 : 0.12);
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(pill);
+            painter->drawRoundedRect(r, 4.0, 4.0);
+        }
+        QColor xCol = enabled ? pal.color(QPalette::WindowText)
+                              : pal.color(QPalette::Disabled, QPalette::WindowText);
+        if (!isHot && !isDown) {
+            xCol.setAlphaF(0.68);
+        }
+        const qreal half = qMin(r.width(), r.height()) * 0.24;
+        const QPointF c = r.center();
+        painter->setPen(QPen(xCol, 1.4, Qt::SolidLine, Qt::RoundCap));
+        painter->drawLine(QPointF(c.x() - half, c.y() - half), QPointF(c.x() + half, c.y() + half));
+        painter->drawLine(QPointF(c.x() + half, c.y() - half), QPointF(c.x() - half, c.y() + half));
+        painter->restore();
         return;
     }
 
@@ -743,10 +783,17 @@ void KuteStyle::drawControl(ControlElement element,
         const auto *btn = qstyleoption_cast<const QStyleOptionButton *>(option);
         if (btn && (btn->features & QStyleOptionButton::DefaultButton)
             && !(btn->features & QStyleOptionButton::Flat)
-            && (btn->state & State_Enabled)) {
-            // Crisp HighlightedText on prominent primary CTA button (Apple HIG)
+            && (btn->state & State_Enabled)
+            && (btn->state & State_Active)) {
+            // Crisp HighlightedText + contrast-adapted icon on active primary CTA button (Apple HIG)
             QStyleOptionButton copy(*btn);
             copy.palette.setColor(QPalette::ButtonText, pal.color(QPalette::HighlightedText));
+            if (!copy.icon.isNull()) {
+                const QSize icSz = copy.iconSize.isValid() ? copy.iconSize : QSize(16, 16);
+                const qreal dpr = painter->device() ? painter->device()->devicePixelRatioF() : 1.0;
+                const QPixmap srcPm = copy.icon.pixmap(icSz, dpr, QIcon::Selected, QIcon::Off);
+                copy.icon = QIcon(generatedIconPixmap(QIcon::Selected, srcPm, &copy));
+            }
             QProxyStyle::drawControl(element, &copy, painter, widget);
             return;
         }
@@ -945,15 +992,37 @@ void KuteStyle::drawControl(ControlElement element,
     case CE_MenuItem: {
         const auto *mi = qstyleoption_cast<const QStyleOptionMenuItem *>(option);
         if (!mi) break;
+        const bool enabled = mi->state & State_Enabled;
+        const bool selected = (mi->state & State_Selected) && enabled;
+
         if (mi->menuItemType == QStyleOptionMenuItem::Separator) {
-            const qreal y = mi->rect.center().y() + 0.5;
             painter->save();
-            painter->setPen(QPen(borderColor(pal, 0.0, 0.0, true), penW));
-            painter->drawLine(QPointF(mi->rect.left() + 8.0, y), QPointF(mi->rect.right() - 8.0, y));
+            if (!mi->text.isEmpty()) {
+                QFont f = mi->font;
+                f.setBold(true);
+                if (f.pointSize() > 8) {
+                    f.setPointSize(f.pointSize() - 1);
+                }
+                painter->setFont(f);
+                QColor capCol = pal.color(QPalette::WindowText);
+                capCol.setAlphaF(0.62);
+                painter->setPen(capCol);
+                painter->drawText(mi->rect.adjusted(10, 0, -10, 0),
+                                  visualAlignment(mi->direction, Qt::AlignLeft | Qt::AlignVCenter),
+                                  mi->text);
+            } else {
+                const qreal y = mi->rect.center().y() + 0.5;
+                painter->setPen(QPen(borderColor(pal, 0.0, 0.0, true), penW));
+                painter->drawLine(QPointF(mi->rect.left() + 8.0, y), QPointF(mi->rect.right() - 8.0, y));
+            }
             painter->restore();
             return;
         }
-        if ((mi->state & State_Selected) && (mi->state & State_Enabled)) {
+        if (mi->menuItemType == QStyleOptionMenuItem::EmptyArea) {
+            return;
+        }
+
+        if (selected) {
             const QRectF r = QRectF(mi->rect).adjusted(3.0, 1.0, -3.0, -1.0);
             const QPainterPath path = roundedRectPath(r, qMax(3.0, radius - 2.0));
             const QColor hl = pal.color(QPalette::Highlight);
@@ -963,11 +1032,91 @@ void KuteStyle::drawControl(ControlElement element,
             m_texture.paintSurfaceTexture(painter, r, SurfaceMenus, hl, path, 0.85, widget, &pal);
             painter->restore();
         }
-        QStyleOptionMenuItem copy(*mi);
-        if ((mi->state & State_Selected) && (mi->state & State_Enabled)) {
-            copy.palette.setColor(QPalette::Highlight, Qt::transparent);
+
+        const QPalette::ColorRole textRole = selected ? QPalette::HighlightedText : QPalette::WindowText;
+        const QColor fgColor = enabled ? pal.color(textRole)
+                                       : pal.color(QPalette::Disabled, QPalette::WindowText);
+
+        const int hPad = 10;
+        const int iconExtent = qMax(16, mi->maxIconWidth);
+        const bool hasIconCol = (mi->maxIconWidth > 0) || mi->menuHasCheckableItems;
+        const int checkColW = hasIconCol ? (iconExtent + 8) : 0;
+
+        const QRect iconSlot = visualRect(mi->direction, mi->rect,
+                                          QRect(mi->rect.left() + hPad, mi->rect.top(),
+                                                iconExtent, mi->rect.height()));
+
+        if (!mi->icon.isNull()) {
+            const QIcon::Mode icMode = !enabled ? QIcon::Disabled
+                                                : (selected ? QIcon::Selected : QIcon::Normal);
+            const QIcon::State icState = mi->checked ? QIcon::On : QIcon::Off;
+            const int pmSz = qMin(16, iconExtent);
+            const qreal dpr = painter->device() ? painter->device()->devicePixelRatioF() : 1.0;
+            QPixmap pm = mi->icon.pixmap(QSize(pmSz, pmSz), dpr, icMode, icState);
+            pm = generatedIconPixmap(icMode, pm, mi);
+            const QSize logicalSz = pm.size() / pm.devicePixelRatio();
+            const QRect target(iconSlot.center().x() - logicalSz.width() / 2,
+                               iconSlot.center().y() - logicalSz.height() / 2,
+                               logicalSz.width(), logicalSz.height());
+            painter->drawPixmap(target, pm);
+        } else if (mi->checkType != QStyleOptionMenuItem::NotCheckable && mi->checked) {
+            painter->save();
+            painter->setRenderHint(QPainter::Antialiasing, true);
+            const QPointF c = QRectF(iconSlot).center();
+            if (mi->checkType == QStyleOptionMenuItem::Exclusive) {
+                painter->setPen(Qt::NoPen);
+                painter->setBrush(fgColor);
+                painter->drawEllipse(c, 3.5, 3.5);
+            } else {
+                painter->setPen(QPen(fgColor, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                QPainterPath tick;
+                tick.moveTo(c.x() - 4.5, c.y() + 0.2);
+                tick.lineTo(c.x() - 1.2, c.y() + 3.5);
+                tick.lineTo(c.x() + 4.8, c.y() - 3.5);
+                painter->drawPath(tick);
+            }
+            painter->restore();
         }
-        QProxyStyle::drawControl(element, &copy, painter, widget);
+
+        const bool hasSubMenu = (mi->menuItemType == QStyleOptionMenuItem::SubMenu);
+        const int rightReserve = hasSubMenu ? 22 : hPad;
+        const int tabIdx = mi->text.indexOf(QLatin1Char('	'));
+        const QString label = (tabIdx >= 0) ? mi->text.left(tabIdx) : mi->text;
+        const QString shortcut = (tabIdx >= 0) ? mi->text.mid(tabIdx + 1) : QString();
+
+        const QRect textRect = visualRect(
+            mi->direction, mi->rect,
+            QRect(mi->rect.left() + hPad + checkColW, mi->rect.top(),
+                  qMax(0, mi->rect.width() - hPad - checkColW - rightReserve),
+                  mi->rect.height())
+        );
+
+        painter->save();
+        painter->setFont(mi->font);
+        const int textFlags = visualAlignment(mi->direction, Qt::AlignLeft | Qt::AlignVCenter)
+                              | Qt::TextShowMnemonic | Qt::TextSingleLine;
+        drawItemText(painter, textRect, textFlags, pal, enabled, label, textRole);
+
+        if (!shortcut.isEmpty()) {
+            QColor scCol = fgColor;
+            scCol.setAlphaF(selected ? 0.85 : 0.62);
+            painter->setPen(scCol);
+            const int scFlags = visualAlignment(mi->direction, Qt::AlignRight | Qt::AlignVCenter)
+                                | Qt::TextSingleLine;
+            painter->drawText(textRect, scFlags, shortcut);
+        }
+        painter->restore();
+
+        if (hasSubMenu) {
+            const QRect arrowSlot = visualRect(
+                mi->direction, mi->rect,
+                QRect(mi->rect.right() - 18, mi->rect.top(), 12, mi->rect.height())
+            );
+            const PrimitiveElement dir = (mi->direction == Qt::RightToLeft)
+                                             ? PE_IndicatorArrowLeft
+                                             : PE_IndicatorArrowRight;
+            drawArrowGlyph(painter, QRectF(arrowSlot), dir, fgColor);
+        }
         return;
     }
 
@@ -1052,11 +1201,13 @@ void KuteStyle::drawComplexControl(ComplexControl control,
             const QRectF r = TextureEngine::snappedRect(QRectF(tb->rect).adjusted(1.0, 1.0, -1.0, -1.0), painter);
             const QPainterPath path = roundedRectPath(r, qMax(3.0, radius - 1.0));
 
-            QColor fill = pal.color(QPalette::Button);
+            QColor fill = autoRaise ? pal.color(QPalette::Window) : pal.color(QPalette::Button);
             if (sunken) {
-                fill = mix(fill, accentColor(pal), 0.22);
+                fill = mix(fill, accentColor(pal), isDark ? 0.22 : 0.16);
             } else if (hoverAmt > 0.001) {
-                fill = mix(fill, pal.color(QPalette::ButtonText), 0.07 * hoverAmt);
+                const qreal tint = autoRaise ? (isDark ? 0.11 : 0.06) : (isDark ? 0.08 : 0.05);
+                fill = mix(fill, pal.color(QPalette::WindowText), tint * hoverAmt);
+                fill = mix(fill, accentColor(pal), 0.04 * hoverAmt);
             }
 
             painter->save();
@@ -1471,6 +1622,75 @@ QSize KuteStyle::sizeFromContents(ContentsType type,
         }
     }
     return sz;
+}
+
+QPixmap KuteStyle::generatedIconPixmap(QIcon::Mode iconMode,
+                                       const QPixmap &pixmap,
+                                       const QStyleOption *opt) const
+{
+    if (pixmap.isNull()) {
+        return pixmap;
+    }
+
+    // Never wash out or brighten icons on hover (QIcon::Active); container pills convey hover state
+    if (iconMode == QIcon::Normal || iconMode == QIcon::Active) {
+        return pixmap;
+    }
+
+    QImage img = pixmap.toImage().convertToFormat(QImage::Format_ARGB32);
+    if (iconMode == QIcon::Disabled) {
+        for (int y = 0; y < img.height(); ++y) {
+            auto *scan = reinterpret_cast<QRgb *>(img.scanLine(y));
+            for (int x = 0; x < img.width(); ++x) {
+                const int a = qAlpha(scan[x]);
+                if (a == 0) continue;
+                const int gray = qGray(scan[x]);
+                scan[x] = qRgba(gray, gray, gray, qRound(a * 0.42));
+            }
+        }
+        QPixmap out = QPixmap::fromImage(img);
+        out.setDevicePixelRatio(pixmap.devicePixelRatio());
+        return out;
+    }
+
+    if (iconMode == QIcon::Selected && opt) {
+        // Detect if the icon is monochrome/symbolic; recolor only monochrome glyphs to HighlightedText
+        // so multicolor app/folder icons stay vibrant while symbolic icons gain crisp contrast on accent fills.
+        int maxChroma = 0;
+        for (int y = 0; y < img.height(); ++y) {
+            const auto *scan = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+            for (int x = 0; x < img.width(); ++x) {
+                if (qAlpha(scan[x]) < 48) continue;
+                const int r = qRed(scan[x]);
+                const int g = qGreen(scan[x]);
+                const int b = qBlue(scan[x]);
+                const int chroma = qMax(r, qMax(g, b)) - qMin(r, qMin(g, b));
+                if (chroma > maxChroma) {
+                    maxChroma = chroma;
+                }
+            }
+        }
+        if (maxChroma <= 28) {
+            const QColor target = opt->palette.color(QPalette::HighlightedText);
+            const int tr = target.red();
+            const int tg = target.green();
+            const int tb = target.blue();
+            for (int y = 0; y < img.height(); ++y) {
+                auto *scan = reinterpret_cast<QRgb *>(img.scanLine(y));
+                for (int x = 0; x < img.width(); ++x) {
+                    const int a = qAlpha(scan[x]);
+                    if (a == 0) continue;
+                    scan[x] = qRgba(tr, tg, tb, a);
+                }
+            }
+            QPixmap out = QPixmap::fromImage(img);
+            out.setDevicePixelRatio(pixmap.devicePixelRatio());
+            return out;
+        }
+        return pixmap;
+    }
+
+    return QProxyStyle::generatedIconPixmap(iconMode, pixmap, opt);
 }
 
 // --- KuteProxyStyle ---

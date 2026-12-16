@@ -17,6 +17,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
+#include <QPainter>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QRadioButton>
@@ -116,6 +117,7 @@ QPixmap renderShowcase(const QString &schemePath, const QString &titleText)
     lay->addWidget(divider);
 
     auto *tabs = new QTabWidget(&win);
+    tabs->setTabsClosable(true);
     auto *tab1 = new QWidget(tabs);
     auto *t1Lay = new QVBoxLayout(tab1);
 
@@ -149,7 +151,16 @@ QPixmap renderShowcase(const QString &schemePath, const QString &titleText)
 
     auto *btnRow = new QHBoxLayout();
     auto *b1 = new QPushButton(QStringLiteral("Secondary"), grp);
-    auto *b2 = new QPushButton(QStringLiteral("Primary Action"), grp);
+    QPixmap checkPm(16, 16);
+    checkPm.fill(Qt::transparent);
+    {
+        QPainter ip(&checkPm);
+        ip.setRenderHint(QPainter::Antialiasing, true);
+        ip.setPen(QPen(pal->color(QPalette::WindowText), 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        ip.drawLine(3, 8, 7, 12);
+        ip.drawLine(7, 12, 13, 4);
+    }
+    auto *b2 = new QPushButton(QIcon(checkPm), QStringLiteral("Primary Action"), grp);
     b2->setDefault(true);
     btnRow->addWidget(b1);
     btnRow->addWidget(b2);
@@ -193,7 +204,7 @@ QPixmap renderShowcase(const QString &schemePath, const QString &titleText)
     lay->addWidget(tabs);
 
     auto *statusBar = new QStatusBar(&win);
-    statusBar->showMessage(QStringLiteral("Ready — Kute 0.0.4 (Apple + KDE HIG, Eye-Friendly Default Palettes)"));
+    statusBar->showMessage(QStringLiteral("Ready — Kute 0.0.5 (Apple + KDE HIG, Eye-Friendly Default Palettes)"));
     lay->addWidget(statusBar);
 
     win.show();
@@ -235,9 +246,13 @@ private slots:
         menuProfile.blend = TextureBlend::SourceOver;
         s.texture.surfaceOverrides.insert(SurfaceMenus, menuProfile);
 
+        s.overrideFonts = false;
+        s.accentColorOverride = QStringLiteral("#5b8ab8");
         QVERIFY(Config::save(s));
         const ThemeSettings loaded = Config::load();
         QCOMPARE(loaded.style, QStringLiteral("Kute"));
+        QCOMPARE(loaded.overrideFonts, false);
+        QCOMPARE(loaded.accentColorOverride, QStringLiteral("#5b8ab8"));
         QCOMPARE(loaded.preferPlasmaUnion, true);
         QCOMPARE(loaded.texture.type, TextureType::BrushedMetal);
         QVERIFY(qAbs(loaded.texture.opacity - 0.14) < 0.001);
@@ -512,11 +527,50 @@ private slots:
         styledMenu.close();
     }
 
+    void testIconHoverAndSelectionContrast()
+    {
+        auto *style = new KuteStyle();
+        qApp->setStyle(style);
+
+        const auto lightPal = KdeColorScheme::loadPalette(
+            QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteLight.colors"));
+        QVERIFY(lightPal.has_value());
+
+        QStyleOption opt;
+        opt.palette = *lightPal;
+
+        // 1. Monochrome dark icon on light mode hover (QIcon::Active) must NOT wash out
+        QImage monoImg(16, 16, QImage::Format_ARGB32);
+        monoImg.fill(Qt::transparent);
+        monoImg.setPixelColor(8, 8, QColor(42, 47, 53, 255));
+        const QPixmap monoPm = QPixmap::fromImage(monoImg);
+
+        const QPixmap hoveredPm = style->generatedIconPixmap(QIcon::Active, monoPm, &opt);
+        QCOMPARE(hoveredPm.toImage().pixelColor(8, 8), QColor(42, 47, 53, 255));
+
+        // 2. Monochrome icon on QIcon::Selected must adapt to HighlightedText (light)
+        const QPixmap selectedPm = style->generatedIconPixmap(QIcon::Selected, monoPm, &opt);
+        QCOMPARE(selectedPm.toImage().pixelColor(8, 8), lightPal->color(QPalette::HighlightedText));
+
+        // 3. Multicolor icon on QIcon::Selected must stay vibrant (not recolored)
+        QImage colorImg(16, 16, QImage::Format_ARGB32);
+        colorImg.fill(Qt::transparent);
+        colorImg.setPixelColor(8, 8, QColor(220, 90, 40, 255));
+        const QPixmap colorPm = QPixmap::fromImage(colorImg);
+        const QPixmap selectedColorPm = style->generatedIconPixmap(QIcon::Selected, colorPm, &opt);
+        QCOMPARE(selectedColorPm.toImage().pixelColor(8, 8), QColor(220, 90, 40, 255));
+
+        // 4. Disabled icon must cleanly fade alpha
+        const QPixmap disabledPm = style->generatedIconPixmap(QIcon::Disabled, monoPm, &opt);
+        QVERIFY(disabledPm.toImage().pixelColor(8, 8).alpha() < 140);
+        QVERIFY(disabledPm.toImage().pixelColor(8, 8).alpha() > 60);
+    }
+
     void testOffscreenStyleRenderDarkAndLight()
     {
         const QPixmap darkShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors"),
-            QStringLiteral("Kute 0.0.4 — Kute Dark (Calm Graphite + Apple/KDE HIG)")
+            QStringLiteral("Kute 0.0.5 — Kute Dark (Calm Graphite + Apple/KDE HIG)")
         );
         QVERIFY(!darkShot.isNull());
         const QString darkOut = qEnvironmentVariable("KUTE_PREVIEW_DARK_OUT");
@@ -526,7 +580,7 @@ private slots:
 
         const QPixmap lightShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteLight.colors"),
-            QStringLiteral("Kute 0.0.4 — Kute Light (Soft Alabaster + Apple/KDE HIG)")
+            QStringLiteral("Kute 0.0.5 — Kute Light (Soft Alabaster + Apple/KDE HIG)")
         );
         QVERIFY(!lightShot.isNull());
         const QString lightOut = qEnvironmentVariable("KUTE_PREVIEW_LIGHT_OUT");

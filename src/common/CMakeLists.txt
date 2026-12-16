@@ -26,6 +26,7 @@ target_link_libraries(kute-common
         $<TARGET_NAME_IF_EXISTS:Qt6::Svg>
         $<TARGET_NAME_IF_EXISTS:KF6::ConfigCore>
         $<TARGET_NAME_IF_EXISTS:KF6::ColorScheme>
+        $<TARGET_NAME_IF_EXISTS:ZLIB::ZLIB>
 )
 
 target_compile_definitions(kute-common
@@ -34,6 +35,7 @@ target_compile_definitions(kute-common
         $<$<TARGET_EXISTS:Qt6::Svg>:KUTE_HAS_SVG>
         $<$<TARGET_EXISTS:KF6::ConfigCore>:KUTE_HAS_KF6_CONFIG>
         $<$<TARGET_EXISTS:KF6::ColorScheme>:KUTE_HAS_KF6_COLORSCHEME>
+        $<$<TARGET_EXISTS:ZLIB::ZLIB>:KUTE_HAS_ZLIB>
 )
 
 if(KUTE_ENABLE_DBUS AND TARGET Qt6::DBus)

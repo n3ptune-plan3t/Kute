@@ -126,8 +126,10 @@ struct ThemeSettings {
     bool preferPlasmaUnion = false;                      // Plasma 6.7+ Union engine for QML
     bool syncKdeGlobals = true;
     ColorSchemePreference colorSchemePreference = ColorSchemePreference::AutoFromPalette;
+    QString accentColorOverride;                         // Optional #RRGGBB override on top of active scheme
 
     // Fonts
+    bool overrideFonts = true;
     QString generalFont;
     QString fixedFont;
     QString menuFont;
@@ -175,6 +177,8 @@ public:
     static QStringList colorSchemeSearchPaths();
     static QStringList textureSearchPaths();
     static QStringList iconThemeSearchPaths();
+    static QStringList discoverIconThemes();
+    static QStringList discoverCursorThemes();
 
     static ThemeSettings load();
     static ThemeSettings loadForApplication(const QString &appName);
