@@ -205,7 +205,7 @@ QPixmap renderShowcase(const QString &schemePath, const QString &titleText)
     lay->addWidget(tabs);
 
     auto *statusBar = new QStatusBar(&win);
-    statusBar->showMessage(QStringLiteral("Ready — Kute 0.0.7 (Apple + KDE HIG, Eye-Friendly Default Palettes)"));
+    statusBar->showMessage(QStringLiteral("Ready — Kute 0.0.7.1 (Apple + KDE HIG, Eye-Friendly Default Palettes)"));
     lay->addWidget(statusBar);
 
     win.show();
@@ -684,18 +684,29 @@ private slots:
         QCOMPARE(style->pixelMetric(QStyle::PM_ButtonShiftHorizontal), 0);
         QCOMPARE(style->pixelMetric(QStyle::PM_ButtonShiftVertical), 0);
 
-        // Symmetric subElementRect padding on framed QLineEdit vs frameless inline editor
+        // Symmetric subElementRect padding relative to QProxyStyle (preserves embedded actions & flat editors)
         style->setDisplayDensity(DisplayDensity::Default);
         QStyleOptionFrame leFramed;
         leFramed.rect = QRect(0, 0, 200, 32);
         leFramed.lineWidth = 1;
         const QRect framedContents = style->subElementRect(QStyle::SE_LineEditContents, &leFramed);
-        QCOMPARE(framedContents, QRect(8, 2, 184, 28));
+        QVERIFY(framedContents.left() >= 4 && framedContents.right() <= 195);
+        QVERIFY(framedContents.height() >= 24);
 
         QStyleOptionFrame leFlat;
         leFlat.rect = QRect(0, 0, 200, 32);
         leFlat.lineWidth = 0;
-        QCOMPARE(style->subElementRect(QStyle::SE_LineEditContents, &leFlat), QRect(0, 0, 200, 32));
+        const QRect flatContents = style->subElementRect(QStyle::SE_LineEditContents, &leFlat);
+        QCOMPARE(flatContents.width(), 200);
+
+        // Narrow icon buttons & table checkbox cells must never collapse or go negative
+        QStyleOptionButton narrowBtn;
+        narrowBtn.rect = QRect(0, 0, 24, 24);
+        QVERIFY(style->subElementRect(QStyle::SE_PushButtonContents, &narrowBtn).width() >= 12);
+
+        QStyleOptionButton narrowChk;
+        narrowChk.rect = QRect(0, 0, 18, 18);
+        QVERIFY(style->subElementRect(QStyle::SE_CheckBoxContents, &narrowChk).width() >= 0);
 
         // ItemView row height scales cleanly across densities
         QStyleOptionViewItem itemOpt;
@@ -706,13 +717,33 @@ private slots:
         style->setDisplayDensity(DisplayDensity::Comfortable);
         const int ivComfy = style->sizeFromContents(QStyle::CT_ItemViewItem, &itemOpt, QSize(100, 14)).height();
         QVERIFY(ivCompact < ivDefault && ivDefault < ivComfy);
+
+        // Regression test for 0.0.7.1: QTabWidget content rect clears tab bar on ALL 4 orientations
+        QTabWidget tw;
+        tw.addTab(new QWidget(&tw), QStringLiteral("General"));
+        tw.addTab(new QWidget(&tw), QStringLiteral("Permissions"));
+        tw.resize(400, 300);
+        tw.show();
+        QTest::qWait(10);
+        QStyleOptionTabWidgetFrame twOpt;
+        twOpt.initFrom(&tw);
+        twOpt.tabBarSize = tw.tabBar()->sizeHint();
+        twOpt.shape = QTabBar::RoundedNorth;
+        QVERIFY(style->subElementRect(QStyle::SE_TabWidgetTabContents, &twOpt, &tw).top() >= twOpt.tabBarSize.height() - 2);
+        twOpt.shape = QTabBar::RoundedSouth;
+        QVERIFY(style->subElementRect(QStyle::SE_TabWidgetTabContents, &twOpt, &tw).bottom() <= twOpt.rect.bottom() - twOpt.tabBarSize.height() + 2);
+        twOpt.tabBarSize = QSize(36, 120);
+        twOpt.shape = QTabBar::RoundedWest;
+        QVERIFY(style->subElementRect(QStyle::SE_TabWidgetTabContents, &twOpt, &tw).left() >= twOpt.tabBarSize.width() - 2);
+        twOpt.shape = QTabBar::RoundedEast;
+        QVERIFY(style->subElementRect(QStyle::SE_TabWidgetTabContents, &twOpt, &tw).right() <= twOpt.rect.right() - twOpt.tabBarSize.width() + 2);
     }
 
     void testOffscreenStyleRenderDarkAndLight()
     {
         const QPixmap darkShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors"),
-            QStringLiteral("Kute 0.0.7 — Kute Dark (Spatial Rhythm & HIG Spacing)")
+            QStringLiteral("Kute 0.0.7.1 — Kute Dark (Tab Ribbon & Spacing Fix)")
         );
         QVERIFY(!darkShot.isNull());
         const QString darkOut = qEnvironmentVariable("KUTE_PREVIEW_DARK_OUT");
@@ -722,7 +753,7 @@ private slots:
 
         const QPixmap lightShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteLight.colors"),
-            QStringLiteral("Kute 0.0.7 — Kute Light (Spatial Rhythm & HIG Spacing)")
+            QStringLiteral("Kute 0.0.7.1 — Kute Light (Tab Ribbon & Spacing Fix)")
         );
         QVERIFY(!lightShot.isNull());
         const QString lightOut = qEnvironmentVariable("KUTE_PREVIEW_LIGHT_OUT");

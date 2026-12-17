@@ -18,6 +18,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QIcon>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -94,17 +95,17 @@ ConfigWindow::ConfigWindow(QWidget *parent)
     , m_previewStyle(std::make_unique<KuteStyle>())
 {
     setWindowTitle(QStringLiteral("Kute Configuration (v%1)").arg(QStringLiteral(KUTE_VERSION)));
-    resize(1120, 700);
+    resize(1180, 780);
 
     auto *central = new QWidget(this);
     auto *rootLayout = new QVBoxLayout(central);
 
     auto *splitter = new QSplitter(Qt::Horizontal, central);
     auto *tabs = new QTabWidget(splitter);
-    tabs->addTab(buildAppearanceTab(), QStringLiteral("Appearance & KDE"));
-    tabs->addTab(buildTextureTab(), QStringLiteral("Texture & Blur"));
-    tabs->addTab(buildFontsIconsTab(), QStringLiteral("Fonts & Icons"));
-    tabs->addTab(buildInterfaceTab(), QStringLiteral("Interface & Motion"));
+    tabs->addTab(buildAppearanceTab(), QStringLiteral("Appearance && KDE"));
+    tabs->addTab(buildTextureTab(), QStringLiteral("Texture && Blur"));
+    tabs->addTab(buildFontsIconsTab(), QStringLiteral("Fonts && Icons"));
+    tabs->addTab(buildInterfaceTab(), QStringLiteral("Interface && Motion"));
 
     splitter->addWidget(tabs);
     splitter->addWidget(buildPreviewPanel());
@@ -455,7 +456,11 @@ QWidget *ConfigWindow::buildFontsIconsTab()
 
 QWidget *ConfigWindow::buildInterfaceTab()
 {
-    auto *page = new QWidget(this);
+    auto *scroll = new QScrollArea(this);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+
+    auto *page = new QWidget(scroll);
     auto *form = new QFormLayout(page);
 
     m_densityCombo = new QComboBox(page);
@@ -484,7 +489,7 @@ QWidget *ConfigWindow::buildInterfaceTab()
     form->addRow(m_dialogIconsCheck);
     form->addRow(m_hoverEffectCheck);
 
-    auto *animBox = new QGroupBox(QStringLiteral("Micro-Animations & Accessibility"), page);
+    auto *animBox = new QGroupBox(QStringLiteral("Micro-Animations && Accessibility"), page);
     auto *animForm = new QFormLayout(animBox);
 
     m_enableAnimsCheck = new QCheckBox(QStringLiteral("Enable zero-idle-cost hover/focus transitions"), animBox);
@@ -534,7 +539,8 @@ QWidget *ConfigWindow::buildInterfaceTab()
     connect(m_tabBarStyleCombo, &QComboBox::currentIndexChanged, this, &ConfigWindow::updateLivePreview);
     connect(m_wheelGuardCheck, &QCheckBox::toggled, this, &ConfigWindow::updateLivePreview);
 
-    return page;
+    scroll->setWidget(page);
+    return scroll;
 }
 
 QWidget *ConfigWindow::buildPreviewPanel()
@@ -552,10 +558,12 @@ QWidget *ConfigWindow::buildPreviewPanel()
     auto *fileMenu = menuBar->addMenu(QStringLiteral("File"));
     auto *openAct = fileMenu->addAction(
         previewIcon(QStringLiteral("document-open"), QStyle::SP_DialogOpenButton, m_previewStyle.get()),
-        QStringLiteral("Open\tCtrl+O"));
+        QStringLiteral("Open"));
+    openAct->setShortcut(QKeySequence::Open);
     auto *saveAct = fileMenu->addAction(
         previewIcon(QStringLiteral("document-save"), QStyle::SP_DialogSaveButton, m_previewStyle.get()),
-        QStringLiteral("Save\tCtrl+S"));
+        QStringLiteral("Save"));
+    saveAct->setShortcut(QKeySequence::Save);
     fileMenu->addSeparator();
     auto *checkAct = fileMenu->addAction(QStringLiteral("Live Texture Tiling"));
     checkAct->setCheckable(true);

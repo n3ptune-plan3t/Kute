@@ -899,7 +899,7 @@ void KuteStyle::drawControl(ControlElement element,
         if (!tab) break;
         const bool selected = tab->state & State_Selected;
         const bool hovered = tab->state & State_MouseOver;
-        const QRectF r = TextureEngine::snappedRect(QRectF(tab->rect).adjusted(1.0, 1.0, -1.0, -1.0), painter);
+        const QRectF r = TextureEngine::snappedRect(QRectF(tab->rect).adjusted(1.0, 2.0, -1.0, -1.0), painter);
         const qreal tabRadius = scaledRadius(radius, 1.0);
         const QPainterPath path = roundedRectPath(r, tabRadius);
 
@@ -1855,7 +1855,7 @@ QRect KuteStyle::subElementRect(SubElement element,
                                 const QWidget *widget) const
 {
     QRect r = QProxyStyle::subElementRect(element, option, widget);
-    if (!option) {
+    if (!option || hasCustomStyleSheet(widget)) {
         return r;
     }
     const bool compact = (m_displayDensity == DisplayDensity::Compact);
@@ -1863,36 +1863,25 @@ QRect KuteStyle::subElementRect(SubElement element,
     switch (element) {
     case SE_LineEditContents: {
         const auto *fopt = qstyleoption_cast<const QStyleOptionFrame *>(option);
-        if (!fopt || fopt->lineWidth > 0) {
-            const int hPad = compact ? 6 : (comfy ? 10 : 8);
-            r = option->rect.adjusted(hPad, 2, -hPad, -2);
-        } else {
-            r = option->rect;
+        const bool isFramed = (!fopt || fopt->lineWidth > 0);
+        const int extraPad = compact ? 2 : (comfy ? 5 : 4);
+        // Inset relative to QProxyStyle's rect (never option->rect) so embedded
+        // QLineEdit actions, spinbox steppers, and combo buttons are never overlapped.
+        if (isFramed && r.width() > extraPad * 4) {
+            r.adjust(extraPad, 0, -extraPad, 0);
         }
         return r;
     }
-    case SE_PushButtonContents: {
-        const int hPad = compact ? 4 : (comfy ? 8 : 6);
-        r = option->rect.adjusted(hPad, 1, -hPad, -1);
-        return r;
-    }
     case SE_CheckBoxContents:
-    case SE_RadioButtonContents: {
-        const int gap = pixelMetric(element == SE_CheckBoxContents
-                                        ? PM_CheckBoxLabelSpacing
-                                        : PM_RadioButtonLabelSpacing,
-                                    option, widget);
-        const int indW = pixelMetric(element == SE_CheckBoxContents
-                                         ? PM_IndicatorWidth
-                                         : PM_ExclusiveIndicatorWidth,
-                                     option, widget);
-        r = option->rect.adjusted(indW + gap, 0, 0, 0);
-        return visualRect(option->direction, option->rect, r);
-    }
-    case SE_TabWidgetTabContents: {
-        return option->rect.adjusted(0, 1, 0, -1);
-    }
+    case SE_RadioButtonContents:
+        if (r.width() < 0) {
+            r.setWidth(0);
+        }
+        return r;
     default:
+        // Delegate SE_TabWidgetTabContents, SE_PushButtonContents, and all remaining elements
+        // to QProxyStyle so every Qt app (4 tab orientations, narrow icon buttons, RTL, custom
+        // widgets) uses exact native Qt metrics.
         return r;
     }
 }
