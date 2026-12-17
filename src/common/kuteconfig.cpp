@@ -236,6 +236,9 @@ ThemeSettings Config::load()
     s.dialogButtonsHaveIcons = ini.value(QStringLiteral("dialog_buttons_have_icons"), s.dialogButtonsHaveIcons).toBool();
     s.showShortcutsInContextMenus = ini.value(QStringLiteral("show_shortcuts_in_context_menus"), s.showShortcutsInContextMenus).toBool();
     s.hoverEffect = ini.value(QStringLiteral("hover_effect"), s.hoverEffect).toBool();
+    s.preventUnfocusedWheelScroll = ini.value(QStringLiteral("prevent_unfocused_wheel_scroll"), s.preventUnfocusedWheelScroll).toBool();
+    s.displayDensity = static_cast<DisplayDensity>(ini.value(QStringLiteral("display_density"), static_cast<int>(s.displayDensity)).toInt());
+    s.tabBarStyle = static_cast<TabBarStyle>(ini.value(QStringLiteral("tab_bar_style"), static_cast<int>(s.tabBarStyle)).toInt());
     s.reducedMotion = ini.value(QStringLiteral("reduced_motion"), s.reducedMotion).toBool();
     s.highContrast = ini.value(QStringLiteral("high_contrast"), s.highContrast).toBool();
     s.styleSheets = ini.value(QStringLiteral("stylesheets")).toStringList();
@@ -257,6 +260,7 @@ ThemeSettings Config::load()
     s.texture.scale = qBound(0.25, ini.value(QStringLiteral("scale"), s.texture.scale).toDouble(), 4.0);
     s.texture.surfaceMask = ini.value(QStringLiteral("surface_mask"), s.texture.surfaceMask).toUInt();
     s.texture.cornerRadius = qBound(0, ini.value(QStringLiteral("corner_radius"), s.texture.cornerRadius).toInt(), 16);
+    s.texture.scrollbarRadius = qBound(0, ini.value(QStringLiteral("scrollbar_radius"), s.texture.scrollbarRadius).toInt(), 16);
     s.texture.borderContrast = qBound(0.3, ini.value(QStringLiteral("border_contrast"), s.texture.borderContrast).toDouble(), 2.0);
     s.texture.sheenStrength = qBound(0.0, ini.value(QStringLiteral("sheen_strength"), s.texture.sheenStrength).toDouble(), 0.35);
     s.texture.flatToolbars = ini.value(QStringLiteral("flat_toolbars"), s.texture.flatToolbars).toBool();
@@ -388,6 +392,9 @@ bool Config::save(const ThemeSettings &s)
     ini.setValue(QStringLiteral("dialog_buttons_have_icons"), s.dialogButtonsHaveIcons);
     ini.setValue(QStringLiteral("show_shortcuts_in_context_menus"), s.showShortcutsInContextMenus);
     ini.setValue(QStringLiteral("hover_effect"), s.hoverEffect);
+    ini.setValue(QStringLiteral("prevent_unfocused_wheel_scroll"), s.preventUnfocusedWheelScroll);
+    ini.setValue(QStringLiteral("display_density"), static_cast<int>(s.displayDensity));
+    ini.setValue(QStringLiteral("tab_bar_style"), static_cast<int>(s.tabBarStyle));
     ini.setValue(QStringLiteral("reduced_motion"), s.reducedMotion);
     ini.setValue(QStringLiteral("high_contrast"), s.highContrast);
     ini.setValue(QStringLiteral("stylesheets"), s.styleSheets);
@@ -406,6 +413,7 @@ bool Config::save(const ThemeSettings &s)
     ini.setValue(QStringLiteral("scale"), s.texture.scale);
     ini.setValue(QStringLiteral("surface_mask"), s.texture.surfaceMask);
     ini.setValue(QStringLiteral("corner_radius"), s.texture.cornerRadius);
+    ini.setValue(QStringLiteral("scrollbar_radius"), s.texture.scrollbarRadius);
     ini.setValue(QStringLiteral("border_contrast"), s.texture.borderContrast);
     ini.setValue(QStringLiteral("sheen_strength"), s.texture.sheenStrength);
     ini.setValue(QStringLiteral("flat_toolbars"), s.texture.flatToolbars);

@@ -10,6 +10,7 @@ class QComboBox;
 class QDoubleSpinBox;
 class QLabel;
 class QLineEdit;
+class QListWidget;
 class QPushButton;
 class QSlider;
 class QSpinBox;
@@ -75,6 +76,7 @@ private:
     QLabel *m_texOpacityLabel = nullptr;
     QDoubleSpinBox *m_texScaleSpin = nullptr;
     QSpinBox *m_cornerRadiusSpin = nullptr;
+    QSpinBox *m_scrollbarRadiusSpin = nullptr;
     QDoubleSpinBox *m_borderContrastSpin = nullptr;
     QDoubleSpinBox *m_sheenSpin = nullptr;
     QCheckBox *m_surfWindowCheck = nullptr;
@@ -102,7 +104,10 @@ private:
     QSpinBox *m_cursorSizeSpin = nullptr;
 
     // Interface & Motion tab
+    QComboBox *m_densityCombo = nullptr;
+    QComboBox *m_tabBarStyleCombo = nullptr;
     QSpinBox *m_wheelLinesSpin = nullptr;
+    QCheckBox *m_wheelGuardCheck = nullptr;
     QCheckBox *m_menuIconsCheck = nullptr;
     QCheckBox *m_dialogIconsCheck = nullptr;
     QCheckBox *m_hoverEffectCheck = nullptr;
@@ -110,6 +115,8 @@ private:
     QSpinBox *m_animDurationSpin = nullptr;
     QCheckBox *m_reducedMotionCheck = nullptr;
     QCheckBox *m_highContrastCheck = nullptr;
+    QListWidget *m_ignoredAppsList = nullptr;
+    QLineEdit *m_ignoredAppInput = nullptr;
 
     // Preview panel with dedicated live KuteStyle instance
     QWidget *m_previewBox = nullptr;

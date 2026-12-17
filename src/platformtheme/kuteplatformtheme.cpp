@@ -11,6 +11,7 @@
 #include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QGuiApplication>
+#include <QPixmapCache>
 #include <QIcon>
 #include <QLibraryInfo>
 #include <QMimeDatabase>
@@ -686,6 +687,7 @@ void KutePlatformTheme::scheduleReload()
 void KutePlatformTheme::reloadFromDisk()
 {
     qCDebug(lcKute) << "Hot-reloading Kute settings";
+    QPixmapCache::clear();
     readSettings();
     applySettings();
 }

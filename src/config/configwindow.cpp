@@ -20,6 +20,7 @@
 #include <QIcon>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMenu>
 #include <QMenuBar>
 #include <QProgressBar>
@@ -302,6 +303,11 @@ QWidget *ConfigWindow::buildTextureTab()
     m_cornerRadiusSpin->setSuffix(QStringLiteral(" px"));
     form->addRow(QStringLiteral("Corner Radius:"), m_cornerRadiusSpin);
 
+    m_scrollbarRadiusSpin = new QSpinBox(page);
+    m_scrollbarRadiusSpin->setRange(0, 16);
+    m_scrollbarRadiusSpin->setSuffix(QStringLiteral(" px"));
+    form->addRow(QStringLiteral("Scrollbar Thumb Radius:"), m_scrollbarRadiusSpin);
+
     m_borderContrastSpin = new QDoubleSpinBox(page);
     m_borderContrastSpin->setRange(0.4, 2.0);
     m_borderContrastSpin->setSingleStep(0.1);
@@ -369,6 +375,7 @@ QWidget *ConfigWindow::buildTextureTab()
     connect(m_texTilingCombo, &QComboBox::currentIndexChanged, this, &ConfigWindow::updateLivePreview);
     connect(m_texScaleSpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &ConfigWindow::updateLivePreview);
     connect(m_cornerRadiusSpin, &QSpinBox::valueChanged, this, &ConfigWindow::updateLivePreview);
+    connect(m_scrollbarRadiusSpin, &QSpinBox::valueChanged, this, &ConfigWindow::updateLivePreview);
     connect(m_borderContrastSpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &ConfigWindow::updateLivePreview);
     connect(m_sheenSpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &ConfigWindow::updateLivePreview);
     connect(m_surfWindowCheck, &QCheckBox::toggled, this, &ConfigWindow::updateLivePreview);
@@ -450,9 +457,24 @@ QWidget *ConfigWindow::buildInterfaceTab()
     auto *page = new QWidget(this);
     auto *form = new QFormLayout(page);
 
+    m_densityCombo = new QComboBox(page);
+    m_densityCombo->addItem(QStringLiteral("Compact"), int(DisplayDensity::Compact));
+    m_densityCombo->addItem(QStringLiteral("Default"), int(DisplayDensity::Default));
+    m_densityCombo->addItem(QStringLiteral("Comfortable"), int(DisplayDensity::Comfortable));
+    form->addRow(QStringLiteral("Display Density:"), m_densityCombo);
+
+    m_tabBarStyleCombo = new QComboBox(page);
+    m_tabBarStyleCombo->addItem(QStringLiteral("Card (Rounded + Accent Bar)"), int(TabBarStyle::Card));
+    m_tabBarStyleCombo->addItem(QStringLiteral("Underline (Minimal Accent Line)"), int(TabBarStyle::Underline));
+    form->addRow(QStringLiteral("Tab Bar Style:"), m_tabBarStyleCombo);
+
     m_wheelLinesSpin = new QSpinBox(page);
     m_wheelLinesSpin->setRange(1, 20);
     form->addRow(QStringLiteral("Wheel Scroll Lines:"), m_wheelLinesSpin);
+
+    m_wheelGuardCheck = new QCheckBox(
+        QStringLiteral("Prevent unfocused wheel scrolling on combos/spinboxes/sliders"), page);
+    form->addRow(m_wheelGuardCheck);
 
     m_menuIconsCheck = new QCheckBox(QStringLiteral("Show icons in menus"), page);
     m_dialogIconsCheck = new QCheckBox(QStringLiteral("Show icons on dialog buttons"), page);
@@ -477,6 +499,39 @@ QWidget *ConfigWindow::buildInterfaceTab()
     animForm->addRow(m_reducedMotionCheck);
     animForm->addRow(m_highContrastCheck);
     form->addRow(animBox);
+
+    auto *ignoreBox = new QGroupBox(QStringLiteral("Ignored Applications (Bypass Kute Styling)"), page);
+    auto *ignoreLay = new QVBoxLayout(ignoreBox);
+    m_ignoredAppsList = new QListWidget(ignoreBox);
+    m_ignoredAppsList->setMaximumHeight(96);
+    ignoreLay->addWidget(m_ignoredAppsList);
+    auto *ignoreRow = new QHBoxLayout();
+    m_ignoredAppInput = new QLineEdit(ignoreBox);
+    m_ignoredAppInput->setPlaceholderText(QStringLiteral("Executable or app name (e.g. blender, obs)"));
+    auto *addIgnoreBtn = new QPushButton(QStringLiteral("Add"), ignoreBox);
+    auto *removeIgnoreBtn = new QPushButton(QStringLiteral("Remove"), ignoreBox);
+    connect(addIgnoreBtn, &QPushButton::clicked, this, [this]() {
+        const QString app = m_ignoredAppInput->text().trimmed();
+        if (app.isEmpty()) {
+            return;
+        }
+        if (m_ignoredAppsList->findItems(app, Qt::MatchFixedString).isEmpty()) {
+            m_ignoredAppsList->addItem(app);
+        }
+        m_ignoredAppInput->clear();
+    });
+    connect(removeIgnoreBtn, &QPushButton::clicked, this, [this]() {
+        delete m_ignoredAppsList->takeItem(m_ignoredAppsList->currentRow());
+    });
+    ignoreRow->addWidget(m_ignoredAppInput, 1);
+    ignoreRow->addWidget(addIgnoreBtn);
+    ignoreRow->addWidget(removeIgnoreBtn);
+    ignoreLay->addLayout(ignoreRow);
+    form->addRow(ignoreBox);
+
+    connect(m_densityCombo, &QComboBox::currentIndexChanged, this, &ConfigWindow::updateLivePreview);
+    connect(m_tabBarStyleCombo, &QComboBox::currentIndexChanged, this, &ConfigWindow::updateLivePreview);
+    connect(m_wheelGuardCheck, &QCheckBox::toggled, this, &ConfigWindow::updateLivePreview);
 
     return page;
 }
@@ -804,6 +859,7 @@ void ConfigWindow::loadIntoUi()
     loadProfileIntoUi(globalProf);
 
     m_cornerRadiusSpin->setValue(m_settings.texture.cornerRadius);
+    m_scrollbarRadiusSpin->setValue(m_settings.texture.scrollbarRadius);
     m_borderContrastSpin->setValue(m_settings.texture.borderContrast);
     m_sheenSpin->setValue(m_settings.texture.sheenStrength);
 
@@ -836,7 +892,10 @@ void ConfigWindow::loadIntoUi()
     m_cursorThemeCombo->setCurrentText(m_settings.cursorTheme);
     m_cursorSizeSpin->setValue(m_settings.cursorSize);
 
+    m_densityCombo->setCurrentIndex(m_densityCombo->findData(int(m_settings.displayDensity)));
+    m_tabBarStyleCombo->setCurrentIndex(m_tabBarStyleCombo->findData(int(m_settings.tabBarStyle)));
     m_wheelLinesSpin->setValue(m_settings.wheelScrollLines);
+    m_wheelGuardCheck->setChecked(m_settings.preventUnfocusedWheelScroll);
     m_menuIconsCheck->setChecked(m_settings.menusHaveIcons);
     m_dialogIconsCheck->setChecked(m_settings.dialogButtonsHaveIcons);
     m_hoverEffectCheck->setChecked(m_settings.hoverEffect);
@@ -844,6 +903,8 @@ void ConfigWindow::loadIntoUi()
     m_animDurationSpin->setValue(m_settings.texture.animationDurationMs);
     m_reducedMotionCheck->setChecked(m_settings.reducedMotion);
     m_highContrastCheck->setChecked(m_settings.highContrast);
+    m_ignoredAppsList->clear();
+    m_ignoredAppsList->addItems(m_settings.ignoredApplications);
 }
 
 ThemeSettings ConfigWindow::collectFromUi() const
@@ -874,6 +935,7 @@ ThemeSettings ConfigWindow::collectFromUi() const
     }
 
     s.texture.cornerRadius = m_cornerRadiusSpin->value();
+    s.texture.scrollbarRadius = m_scrollbarRadiusSpin->value();
     s.texture.borderContrast = m_borderContrastSpin->value();
     s.texture.sheenStrength = m_sheenSpin->value();
 
@@ -903,7 +965,10 @@ ThemeSettings ConfigWindow::collectFromUi() const
     s.cursorTheme = m_cursorThemeCombo->currentText().trimmed();
     s.cursorSize = m_cursorSizeSpin->value();
 
+    s.displayDensity = static_cast<DisplayDensity>(m_densityCombo->currentData().toInt());
+    s.tabBarStyle = static_cast<TabBarStyle>(m_tabBarStyleCombo->currentData().toInt());
     s.wheelScrollLines = m_wheelLinesSpin->value();
+    s.preventUnfocusedWheelScroll = m_wheelGuardCheck->isChecked();
     s.menusHaveIcons = m_menuIconsCheck->isChecked();
     s.dialogButtonsHaveIcons = m_dialogIconsCheck->isChecked();
     s.hoverEffect = m_hoverEffectCheck->isChecked();
@@ -911,6 +976,10 @@ ThemeSettings ConfigWindow::collectFromUi() const
     s.texture.animationDurationMs = m_animDurationSpin->value();
     s.reducedMotion = m_reducedMotionCheck->isChecked();
     s.highContrast = m_highContrastCheck->isChecked();
+    s.ignoredApplications.clear();
+    for (int i = 0; i < m_ignoredAppsList->count(); ++i) {
+        s.ignoredApplications.append(m_ignoredAppsList->item(i)->text().trimmed());
+    }
 
     return s;
 }
@@ -938,6 +1007,9 @@ void ConfigWindow::updateLivePreview()
     }
     const ThemeSettings s = collectFromUi();
     m_previewStyle->setTextureSettings(s.texture);
+    m_previewStyle->setDisplayDensity(s.displayDensity);
+    m_previewStyle->setTabBarStyle(s.tabBarStyle);
+    m_previewStyle->setPreventUnfocusedWheelScroll(s.preventUnfocusedWheelScroll);
 
     QPalette pal = qApp->palette();
     QString schemeLabel = QStringLiteral("System Palette");

@@ -2,6 +2,7 @@
 
 #include <QAbstractButton>
 #include <QAbstractItemView>
+#include <QAbstractSpinBox>
 #include <QApplication>
 #include <QComboBox>
 #include <QCoreApplication>
@@ -16,6 +17,7 @@
 #include <QMenuBar>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPixmapCache>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QScrollBar>
@@ -26,6 +28,7 @@
 #include <QTabBar>
 #include <QToolBar>
 #include <QToolButton>
+#include <QTreeView>
 #include <QWidget>
 #include <QWindow>
 #include <cmath>
@@ -45,11 +48,23 @@ inline QColor mix(const QColor &a, const QColor &b, qreal t)
     );
 }
 
+inline qreal scaledRadius(qreal radius, qreal delta)
+{
+    if (radius <= 0.0) {
+        return 0.0;
+    }
+    return qMax(0.0, radius - delta);
+}
+
 inline QPainterPath roundedRectPath(const QRectF &r, qreal radius)
 {
     QPainterPath path;
-    const qreal clamped = qMin(radius, qMin(r.width(), r.height()) * 0.5);
-    path.addRoundedRect(r, clamped, clamped);
+    const qreal clamped = (radius <= 0.0) ? 0.0 : qMin(radius, qMin(r.width(), r.height()) * 0.5);
+    if (clamped <= 0.0) {
+        path.addRect(r);
+    } else {
+        path.addRoundedRect(r, clamped, clamped);
+    }
     return path;
 }
 
@@ -95,11 +110,15 @@ void KuteStyle::reloadSettings()
 
     m_singleClick = KdeColorScheme::kdeSingleClick();
     m_reducedMotion = s.reducedMotion || qFuzzyIsNull(m_decorations.animationDurationFactor);
+    m_preventUnfocusedWheelScroll = s.preventUnfocusedWheelScroll;
+    m_displayDensity = s.displayDensity;
+    m_tabBarStyle = s.tabBarStyle;
 
     const bool allowAnim = s.texture.enableAnimations && !m_reducedMotion;
     m_animator.setEnabled(allowAnim);
     m_animator.setDurationMs(qRound(s.texture.animationDurationMs * m_decorations.animationDurationFactor));
     TextureEngine::clearCache();
+    QPixmapCache::clear();
 }
 
 void KuteStyle::setTextureSettings(const TextureSettings &settings)
@@ -107,6 +126,21 @@ void KuteStyle::setTextureSettings(const TextureSettings &settings)
     m_texture.setSettings(settings);
     m_animator.setEnabled(settings.enableAnimations && !m_reducedMotion);
     m_animator.setDurationMs(settings.animationDurationMs);
+}
+
+void KuteStyle::setDisplayDensity(DisplayDensity density)
+{
+    m_displayDensity = density;
+}
+
+void KuteStyle::setTabBarStyle(TabBarStyle style)
+{
+    m_tabBarStyle = style;
+}
+
+void KuteStyle::setPreventUnfocusedWheelScroll(bool enabled)
+{
+    m_preventUnfocusedWheelScroll = enabled;
 }
 
 QColor KuteStyle::accentColor(const QPalette &pal) const
@@ -242,12 +276,18 @@ void KuteStyle::polish(QWidget *widget)
     if (qobject_cast<QAbstractButton *>(widget)
         || qobject_cast<QComboBox *>(widget)
         || qobject_cast<QLineEdit *>(widget)
-        || qobject_cast<QSpinBox *>(widget)
+        || qobject_cast<QAbstractSpinBox *>(widget)
         || qobject_cast<QSlider *>(widget)
         || qobject_cast<QTabBar *>(widget)
         || qobject_cast<QScrollBar *>(widget)
         || qobject_cast<QDial *>(widget)) {
         widget->setAttribute(Qt::WA_Hover, true);
+    }
+
+    if (qobject_cast<QComboBox *>(widget)
+        || qobject_cast<QAbstractSpinBox *>(widget)
+        || qobject_cast<QSlider *>(widget)) {
+        widget->installEventFilter(this);
     }
 
     // Opt menus/tooltips/windows into translucent backdrop + Wayland ext-background-effect-v1 blur,
@@ -306,9 +346,31 @@ void KuteStyle::syncWindowBlurHints(QWidget *widget) const
 
 bool KuteStyle::eventFilter(QObject *obj, QEvent *event)
 {
-    if (event->type() == QEvent::Show || event->type() == QEvent::WinIdChange) {
+    if (!event) {
+        return false;
+    }
+    const QEvent::Type t = event->type();
+    if (t == QEvent::Wheel && m_preventUnfocusedWheelScroll) {
+        if (auto *widget = qobject_cast<QWidget *>(obj)) {
+            const bool isGuarded = qobject_cast<QComboBox *>(widget)
+                                   || qobject_cast<QAbstractSpinBox *>(widget)
+                                   || qobject_cast<QSlider *>(widget);
+            if (isGuarded && !widget->hasFocus()) {
+                event->ignore();
+                return true;
+            }
+        }
+    } else if (t == QEvent::Show || t == QEvent::WinIdChange || t == QEvent::Resize) {
         if (auto *widget = qobject_cast<QWidget *>(obj)) {
             syncWindowBlurHints(widget);
+        }
+    } else if (t == QEvent::Hide) {
+        if (auto *widget = qobject_cast<QWidget *>(obj)) {
+            if (qobject_cast<QMenu *>(widget) || widget->inherits("QTipLabel")) {
+                if (QWindow *win = widget->windowHandle()) {
+                    win->setProperty("ENABLE_BLUR_BEHIND_HINT", false);
+                }
+            }
         }
     }
     return QProxyStyle::eventFilter(obj, event);
@@ -410,7 +472,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
             return;
         }
         const QRectF r = TextureEngine::snappedRect(QRectF(option->rect).adjusted(1.0, 1.0, -1.0, -1.0), painter);
-        const QPainterPath path = roundedRectPath(r, qMax(3.0, radius - 1.0));
+        const QPainterPath path = roundedRectPath(r, scaledRadius(radius, 1.0));
         const bool isAutoRaise = (option->state & State_AutoRaise);
         QColor fill = isAutoRaise ? pal.color(QPalette::Window) : pal.color(QPalette::Button);
         if (sunken) {
@@ -449,7 +511,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         const qreal hoverAmt = m_animator.hoverProgress(widget, hovered);
         const qreal focusAmt = m_animator.focusProgress(widget, focused);
         const QRectF r = TextureEngine::snappedRect(QRectF(option->rect).adjusted(1.0, 1.0, -1.0, -1.0), painter);
-        const QPainterPath path = roundedRectPath(r, qMax(3.0, radius - 1.0));
+        const QPainterPath path = roundedRectPath(r, scaledRadius(radius, 1.0));
 
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, true);
@@ -590,6 +652,13 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         if (!vopt) {
             break;
         }
+        QRect rowRect = vopt->rect;
+        if (const auto *tv = qobject_cast<const QTreeView *>(widget)) {
+            if (tv->viewport()) {
+                rowRect.setLeft(0);
+                rowRect.setRight(qMax(rowRect.right(), tv->viewport()->width() - 1));
+            }
+        }
         const bool selected = vopt->state & State_Selected;
         const bool alt = vopt->features & QStyleOptionViewItem::Alternate;
         if (selected) {
@@ -597,9 +666,9 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
             if (!(vopt->state & State_Active)) {
                 fill = mix(fill, pal.color(QPalette::Window), 0.38);
             }
-            painter->fillRect(vopt->rect, fill);
+            painter->fillRect(rowRect, fill);
         } else if (alt) {
-            painter->fillRect(vopt->rect, pal.color(QPalette::AlternateBase));
+            painter->fillRect(rowRect, pal.color(QPalette::AlternateBase));
         }
         return;
     }
@@ -610,7 +679,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
             return;
         }
         const QRectF r = QRectF(option->rect).adjusted(2.0, 1.0, -2.0, -1.0);
-        const QPainterPath path = roundedRectPath(r, qMax(3.0, radius - 2.0));
+        const QPainterPath path = roundedRectPath(r, scaledRadius(radius, 2.0));
         QColor fill = selected
                           ? pal.color(QPalette::Highlight)
                           : mix(mix(pal.color(QPalette::Base), pal.color(QPalette::Text), 0.05),
@@ -673,7 +742,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
 
     case PE_IndicatorCheckBox: {
         const QRectF r = TextureEngine::snappedRect(QRectF(option->rect).adjusted(1.0, 1.0, -1.0, -1.0), painter);
-        const QPainterPath path = roundedRectPath(r, qMin(4.0, radius));
+        const QPainterPath path = roundedRectPath(r, radius <= 0.0 ? 0.0 : qMin(4.0, radius));
         const bool checked = option->state & State_On;
         const bool partial = option->state & State_NoChange;
         const qreal hoverAmt = m_animator.hoverProgress(widget, hovered);
@@ -753,7 +822,8 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         ring.setAlpha(175);
         painter->setPen(QPen(ring, penW * 1.25, Qt::SolidLine));
         painter->setBrush(Qt::NoBrush);
-        painter->drawRoundedRect(r, qMax(2.0, radius - 2.0), qMax(2.0, radius - 2.0));
+        const qreal focusR = scaledRadius(radius, 2.0);
+        painter->drawRoundedRect(r, focusR, focusR);
         painter->restore();
         return;
     }
@@ -830,14 +900,48 @@ void KuteStyle::drawControl(ControlElement element,
         const bool selected = tab->state & State_Selected;
         const bool hovered = tab->state & State_MouseOver;
         const QRectF r = TextureEngine::snappedRect(QRectF(tab->rect).adjusted(1.0, 1.5, -1.0, -1.0), painter);
-        const QPainterPath path = roundedRectPath(r, qMax(3.0, radius - 1.0));
+        const qreal tabRadius = scaledRadius(radius, 1.0);
+        const QPainterPath path = roundedRectPath(r, tabRadius);
+
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing, true);
+
+        if (m_tabBarStyle == TabBarStyle::Underline) {
+            if (hovered && !selected) {
+                QColor hFill = mix(pal.color(QPalette::Window), pal.color(QPalette::WindowText), 0.05);
+                painter->fillPath(path, hFill);
+            }
+            if (selected) {
+                painter->setPen(Qt::NoPen);
+                painter->setBrush(accentColor(pal));
+                QRectF bar;
+                switch (tab->shape) {
+                case QTabBar::RoundedSouth:
+                case QTabBar::TriangularSouth:
+                    bar = QRectF(r.left() + 4.0, r.top() + 0.5, qMax(0.0, r.width() - 8.0), 2.5);
+                    break;
+                case QTabBar::RoundedWest:
+                case QTabBar::TriangularWest:
+                    bar = QRectF(r.right() - 3.0, r.top() + 4.0, 2.5, qMax(0.0, r.height() - 8.0));
+                    break;
+                case QTabBar::RoundedEast:
+                case QTabBar::TriangularEast:
+                    bar = QRectF(r.left() + 0.5, r.top() + 4.0, 2.5, qMax(0.0, r.height() - 8.0));
+                    break;
+                default: // North
+                    bar = QRectF(r.left() + 4.0, r.bottom() - 2.5, qMax(0.0, r.width() - 8.0), 2.5);
+                    break;
+                }
+                painter->drawRoundedRect(bar, tabRadius <= 0.0 ? 0.0 : 1.25, tabRadius <= 0.0 ? 0.0 : 1.25);
+            }
+            painter->restore();
+            return;
+        }
 
         QColor fill = selected ? pal.color(QPalette::Base)
                                : (hovered ? mix(pal.color(QPalette::Window), pal.color(QPalette::WindowText), 0.05)
                                           : mix(pal.color(QPalette::Window), pal.color(QPalette::Button), 0.35));
 
-        painter->save();
-        painter->setRenderHint(QPainter::Antialiasing, true);
         painter->fillPath(path, fill);
         m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, 0.9, widget, &pal);
         painter->setPen(QPen(borderColor(pal, 0.0, hovered ? 0.9 : 0.0, true), penW));
@@ -864,7 +968,7 @@ void KuteStyle::drawControl(ControlElement element,
                 bar = QRectF(r.left() + 5.0, r.top() + 1.0, qMax(0.0, r.width() - 10.0), 2.5);
                 break;
             }
-            painter->drawRoundedRect(bar, 1.25, 1.25);
+            painter->drawRoundedRect(bar, tabRadius <= 0.0 ? 0.0 : 1.25, tabRadius <= 0.0 ? 0.0 : 1.25);
         }
         painter->restore();
         return;
@@ -895,7 +999,7 @@ void KuteStyle::drawControl(ControlElement element,
         QRect filled(inner.left(), inner.top(), qRound(inner.width() * frac), inner.height());
         filled = visualRect(pb->direction, inner, filled); // RTL aware
         const QRectF r(filled);
-        const QPainterPath path = roundedRectPath(r, qMax(2.0, radius - 1.0));
+        const QPainterPath path = roundedRectPath(r, scaledRadius(radius, 1.0));
         const QColor fill = pal.color(QPalette::Highlight);
 
         painter->save();
@@ -974,7 +1078,7 @@ void KuteStyle::drawControl(ControlElement element,
         const bool sunken = active && (mi->state & State_Sunken);
         if (active) {
             const QRectF r = QRectF(mi->rect).adjusted(2.0, 2.0, -2.0, -2.0);
-            const QPainterPath path = roundedRectPath(r, qMax(3.0, radius - 2.0));
+            const QPainterPath path = roundedRectPath(r, scaledRadius(radius, 2.0));
             const QColor fill = sunken ? pal.color(QPalette::Highlight)
                                        : mix(pal.color(QPalette::Window), pal.color(QPalette::WindowText), 0.10);
             painter->save();
@@ -1024,7 +1128,7 @@ void KuteStyle::drawControl(ControlElement element,
 
         if (selected) {
             const QRectF r = QRectF(mi->rect).adjusted(3.0, 1.0, -3.0, -1.0);
-            const QPainterPath path = roundedRectPath(r, qMax(3.0, radius - 2.0));
+            const QPainterPath path = roundedRectPath(r, scaledRadius(radius, 2.0));
             const QColor hl = pal.color(QPalette::Highlight);
             painter->save();
             painter->setRenderHint(QPainter::Antialiasing, true);
@@ -1199,7 +1303,7 @@ void KuteStyle::drawComplexControl(ComplexControl control,
 
         if (!autoRaise || hoverAmt > 0.01 || sunken) {
             const QRectF r = TextureEngine::snappedRect(QRectF(tb->rect).adjusted(1.0, 1.0, -1.0, -1.0), painter);
-            const QPainterPath path = roundedRectPath(r, qMax(3.0, radius - 1.0));
+            const QPainterPath path = roundedRectPath(r, scaledRadius(radius, 1.0));
 
             QColor fill = autoRaise ? pal.color(QPalette::Window) : pal.color(QPalette::Button);
             if (sunken) {
@@ -1374,7 +1478,8 @@ void KuteStyle::drawComplexControl(ComplexControl control,
         }
         painter->setPen(Qt::NoPen);
         painter->setBrush(thumbCol);
-        const qreal r = qMin(thumb.width(), thumb.height()) * 0.5;
+        const qreal maxThumbR = qMin(thumb.width(), thumb.height()) * 0.5;
+        const qreal r = qBound(0.0, qreal(m_texture.settings().scrollbarRadius), maxThumbR);
         painter->drawRoundedRect(thumb, r, r);
         painter->restore();
         return;
@@ -1514,11 +1619,15 @@ int KuteStyle::pixelMetric(PixelMetric metric, const QStyleOption *option, const
         return 6;
     case PM_LayoutHorizontalSpacing:
     case PM_LayoutVerticalSpacing:
+        if (m_displayDensity == DisplayDensity::Compact) return 6;
+        if (m_displayDensity == DisplayDensity::Comfortable) return 10;
         return 8;
     case PM_LayoutLeftMargin:
     case PM_LayoutTopMargin:
     case PM_LayoutRightMargin:
     case PM_LayoutBottomMargin:
+        if (m_displayDensity == DisplayDensity::Compact) return 7;
+        if (m_displayDensity == DisplayDensity::Comfortable) return 13;
         return 10;
     case PM_ButtonIconSize:
     case PM_SmallIconSize:
@@ -1531,8 +1640,12 @@ int KuteStyle::pixelMetric(PixelMetric metric, const QStyleOption *option, const
     case PM_MenuButtonIndicator:
         return 14;
     case PM_TabBarTabVSpace:
+        if (m_displayDensity == DisplayDensity::Compact) return 6;
+        if (m_displayDensity == DisplayDensity::Comfortable) return 14;
         return 10;
     case PM_TabBarTabHSpace:
+        if (m_displayDensity == DisplayDensity::Compact) return 12;
+        if (m_displayDensity == DisplayDensity::Comfortable) return 22;
         return 18;
     case PM_IndicatorWidth:
     case PM_IndicatorHeight:
@@ -1611,13 +1724,22 @@ QSize KuteStyle::sizeFromContents(ContentsType type,
                 }
             }
         }
-        sz.setHeight(qMax(sz.height(), 32));
+        const int minCtrlH = (m_displayDensity == DisplayDensity::Compact)
+                                 ? 26
+                                 : (m_displayDensity == DisplayDensity::Comfortable ? 36 : 32);
+        sz.setHeight(qMax(sz.height(), minCtrlH));
     } else if (type == CT_ComboBox || type == CT_LineEdit || type == CT_SpinBox) {
-        sz.setHeight(qMax(sz.height(), 32));
+        const int minCtrlH = (m_displayDensity == DisplayDensity::Compact)
+                                 ? 26
+                                 : (m_displayDensity == DisplayDensity::Comfortable ? 36 : 32);
+        sz.setHeight(qMax(sz.height(), minCtrlH));
     } else if (type == CT_MenuItem) {
         if (const auto *mi = qstyleoption_cast<const QStyleOptionMenuItem *>(option)) {
             if (mi->menuItemType != QStyleOptionMenuItem::Separator) {
-                sz.setHeight(qMax(sz.height(), 28));
+                const int minMenuH = (m_displayDensity == DisplayDensity::Compact)
+                                         ? 24
+                                         : (m_displayDensity == DisplayDensity::Comfortable ? 32 : 28);
+                sz.setHeight(qMax(sz.height(), minMenuH));
             }
         }
     }

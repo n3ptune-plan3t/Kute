@@ -19,6 +19,12 @@ public:
     void reloadSettings() override;
     void setTextureSettings(const TextureSettings &settings);
     const TextureSettings &textureSettings() const { return m_texture.settings(); }
+    void setDisplayDensity(DisplayDensity density);
+    DisplayDensity displayDensity() const { return m_displayDensity; }
+    void setTabBarStyle(TabBarStyle style);
+    TabBarStyle tabBarStyle() const { return m_tabBarStyle; }
+    void setPreventUnfocusedWheelScroll(bool enabled);
+    bool preventUnfocusedWheelScroll() const { return m_preventUnfocusedWheelScroll; }
 
     void polish(QWidget *widget) override;
     void unpolish(QWidget *widget) override;
@@ -74,6 +80,9 @@ private:
     mutable KuteAnimator m_animator;
     bool m_singleClick = false;
     bool m_reducedMotion = false;
+    bool m_preventUnfocusedWheelScroll = true;
+    DisplayDensity m_displayDensity = DisplayDensity::Default;
+    TabBarStyle m_tabBarStyle = TabBarStyle::Card;
 };
 
 class KuteProxyStyle : public QProxyStyle, public StyleInstance {

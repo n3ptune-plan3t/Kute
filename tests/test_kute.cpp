@@ -31,6 +31,7 @@
 #include <QToolBar>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 #include <QWindow>
 #include <QtTest>
 #include <cmath>
@@ -204,7 +205,7 @@ QPixmap renderShowcase(const QString &schemePath, const QString &titleText)
     lay->addWidget(tabs);
 
     auto *statusBar = new QStatusBar(&win);
-    statusBar->showMessage(QStringLiteral("Ready — Kute 0.0.5 (Apple + KDE HIG, Eye-Friendly Default Palettes)"));
+    statusBar->showMessage(QStringLiteral("Ready — Kute 0.0.6 (Apple + KDE HIG, Eye-Friendly Default Palettes)"));
     lay->addWidget(statusBar);
 
     win.show();
@@ -232,6 +233,7 @@ private slots:
         s.texture.type = TextureType::BrushedMetal;
         s.texture.opacity = 0.14;
         s.texture.cornerRadius = 8;
+        s.texture.scrollbarRadius = 3;
         s.texture.blend = TextureBlend::Overlay;
         s.texture.windowAnchoredTiling = true;
         s.texture.blurBehindMenus = true;
@@ -248,15 +250,24 @@ private slots:
 
         s.overrideFonts = false;
         s.accentColorOverride = QStringLiteral("#5b8ab8");
+        s.preventUnfocusedWheelScroll = false;
+        s.displayDensity = DisplayDensity::Compact;
+        s.tabBarStyle = TabBarStyle::Underline;
+        s.ignoredApplications = {QStringLiteral("blender"), QStringLiteral("obs")};
         QVERIFY(Config::save(s));
         const ThemeSettings loaded = Config::load();
         QCOMPARE(loaded.style, QStringLiteral("Kute"));
         QCOMPARE(loaded.overrideFonts, false);
         QCOMPARE(loaded.accentColorOverride, QStringLiteral("#5b8ab8"));
+        QCOMPARE(loaded.preventUnfocusedWheelScroll, false);
+        QCOMPARE(loaded.displayDensity, DisplayDensity::Compact);
+        QCOMPARE(loaded.tabBarStyle, TabBarStyle::Underline);
+        QCOMPARE(loaded.ignoredApplications, QStringList({QStringLiteral("blender"), QStringLiteral("obs")}));
         QCOMPARE(loaded.preferPlasmaUnion, true);
         QCOMPARE(loaded.texture.type, TextureType::BrushedMetal);
         QVERIFY(qAbs(loaded.texture.opacity - 0.14) < 0.001);
         QCOMPARE(loaded.texture.cornerRadius, 8);
+        QCOMPARE(loaded.texture.scrollbarRadius, 3);
         QCOMPARE(loaded.texture.blend, TextureBlend::Overlay);
         QCOMPARE(loaded.texture.blurBehindMenus, true);
         QVERIFY(qAbs(loaded.texture.menuOpacity - 0.88) < 0.001);
@@ -566,11 +577,72 @@ private slots:
         QVERIFY(disabledPm.toImage().pixelColor(8, 8).alpha() > 60);
     }
 
+    void testZeroCornerRadiusWheelGuardAndDensity()
+    {
+        auto *style = new KuteStyle();
+        TextureSettings ts;
+        ts.cornerRadius = 0;
+        ts.scrollbarRadius = 5;
+        style->setTextureSettings(ts);
+        style->setPreventUnfocusedWheelScroll(true);
+        qApp->setStyle(style);
+
+        // 1. Scrollbar radius remains decoupled from corner_radius = 0
+        QCOMPARE(style->textureSettings().cornerRadius, 0);
+        QCOMPARE(style->textureSettings().scrollbarRadius, 5);
+
+        // 2. Unfocused wheel-scroll guard blocks QComboBox, QSpinBox, and QSlider wheel events
+        QComboBox combo;
+        combo.addItems({QStringLiteral("One"), QStringLiteral("Two")});
+        combo.setCurrentIndex(0);
+        QSpinBox spin;
+        spin.setRange(0, 100);
+        spin.setValue(10);
+        QSlider slider(Qt::Horizontal);
+        slider.setRange(0, 100);
+        slider.setValue(25);
+        style->polish(&combo);
+        style->polish(&spin);
+        style->polish(&slider);
+
+        auto sendWheel = [](QWidget *w) {
+            QWheelEvent ev(QPointF(5, 5), QPointF(5, 5), QPoint(), QPoint(0, 120),
+                           Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(w, &ev);
+            return ev.isAccepted();
+        };
+
+        QVERIFY(!sendWheel(&combo));
+        QCOMPARE(combo.currentIndex(), 0);
+        QVERIFY(!sendWheel(&spin));
+        QCOMPARE(spin.value(), 10);
+        QVERIFY(!sendWheel(&slider));
+        QCOMPARE(slider.value(), 25);
+
+        // 3. Display density scales spacing and button heights cleanly
+        QStyleOptionButton btnOpt;
+        btnOpt.text = QStringLiteral("Apply");
+        style->setDisplayDensity(DisplayDensity::Compact);
+        const int compactH = style->sizeFromContents(QStyle::CT_PushButton, &btnOpt, QSize(36, 16)).height();
+        const int compactSp = style->pixelMetric(QStyle::PM_LayoutHorizontalSpacing);
+        style->setDisplayDensity(DisplayDensity::Comfortable);
+        const int comfyH = style->sizeFromContents(QStyle::CT_PushButton, &btnOpt, QSize(36, 16)).height();
+        const int comfySp = style->pixelMetric(QStyle::PM_LayoutHorizontalSpacing);
+        QVERIFY(comfyH > compactH);
+        QVERIFY(comfySp > compactSp);
+
+        // 4. Tab bar style toggle round-trips cleanly
+        style->setTabBarStyle(TabBarStyle::Underline);
+        QCOMPARE(style->tabBarStyle(), TabBarStyle::Underline);
+        style->setTabBarStyle(TabBarStyle::Card);
+        QCOMPARE(style->tabBarStyle(), TabBarStyle::Card);
+    }
+
     void testOffscreenStyleRenderDarkAndLight()
     {
         const QPixmap darkShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors"),
-            QStringLiteral("Kute 0.0.5 — Kute Dark (Calm Graphite + Apple/KDE HIG)")
+            QStringLiteral("Kute 0.0.6 — Kute Dark (Calm Graphite + Apple/KDE HIG)")
         );
         QVERIFY(!darkShot.isNull());
         const QString darkOut = qEnvironmentVariable("KUTE_PREVIEW_DARK_OUT");
@@ -580,7 +652,7 @@ private slots:
 
         const QPixmap lightShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteLight.colors"),
-            QStringLiteral("Kute 0.0.5 — Kute Light (Soft Alabaster + Apple/KDE HIG)")
+            QStringLiteral("Kute 0.0.6 — Kute Light (Soft Alabaster + Apple/KDE HIG)")
         );
         QVERIFY(!lightShot.isNull());
         const QString lightOut = qEnvironmentVariable("KUTE_PREVIEW_LIGHT_OUT");

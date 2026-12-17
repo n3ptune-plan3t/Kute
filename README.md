@@ -1,4 +1,4 @@
-# Kute 0.0.5
+# Kute 0.0.6
 
 A modern, lightweight, **texture-capable alternative to `qt6ct` + Qt's `Fusion` style**, built from scratch for **Qt 6 (6.4–6.12+)**, **Wayland compositors** (`niri`, KWin 6.7+, COSMIC, Mutter, `scroll`), and deep **KDE Plasma 6.7+ / KF6** integration unifying the **Apple HIG** and **KDE HIG**.
 
@@ -18,6 +18,12 @@ A modern, lightweight, **texture-capable alternative to `qt6ct` + Qt's `Fusion` 
    - Propagates `ENABLE_BLUR_BEHIND_HINT` and `KUTE_BLUR_CORNER_RADIUS` directly to `QWindow` handles with rounded-corner scanline `wl_region` clipping so blur never bleeds past rounded menus or tooltips.
 5. **Optional Wayland CSD Decoration Plugin (`QT_WAYLAND_DECORATION=kute`)**
    - Textured KDE-palette titlebars with live reload, button hint filtering, flush maximized geometry, top-edge resize, double-click maximize/restore, and right-click native compositor window menu.
+
+6. **Kute 0.0.6 Real-World Issue Fixes & Customization**
+   - Unfocused wheel-scroll guard for `QComboBox`, `QAbstractSpinBox`, and `QSlider` (`prevent_unfocused_wheel_scroll`).
+   - Strict `corner_radius = 0` geometry + decoupled `scrollbar_radius` thumb rounding.
+   - `QPixmapCache::clear()` on live theme reload and tight blur-rect re-sync/clear on menu `Resize`/`Hide`.
+   - `Compact` / `Default` / `Comfortable` display density, `Card` / `Underline` tab bar style across all 4 orientations, full-width `QTreeView` alternating-row branch gutter, and Ignored Applications list UI in `kute-config`.
 
 ## Quick Build & Install
 

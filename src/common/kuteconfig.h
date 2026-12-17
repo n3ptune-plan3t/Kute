@@ -57,6 +57,17 @@ enum class ColorSchemePreference : int {
     ForceLight = 3
 };
 
+enum class DisplayDensity : int {
+    Compact = 0,
+    Default = 1,
+    Comfortable = 2
+};
+
+enum class TabBarStyle : int {
+    Card = 0,
+    Underline = 1
+};
+
 // Material profile for either the global default or a specific surface override
 struct TextureProfile {
     TextureType type = TextureType::PaperGrain;
@@ -81,6 +92,7 @@ struct TextureSettings {
 
     unsigned int surfaceMask = SurfaceWindow | SurfaceControls | SurfaceMenus | SurfaceToolbars;
     int cornerRadius = 6;
+    int scrollbarRadius = 6;
     qreal borderContrast = 1.0;
     qreal sheenStrength = 0.06;
     bool flatToolbars = true;
@@ -152,6 +164,9 @@ struct ThemeSettings {
     bool dialogButtonsHaveIcons = true;
     bool showShortcutsInContextMenus = true;
     bool hoverEffect = true;
+    bool preventUnfocusedWheelScroll = true;
+    DisplayDensity displayDensity = DisplayDensity::Default;
+    TabBarStyle tabBarStyle = TabBarStyle::Card;
     bool reducedMotion = false;
     bool highContrast = false;
     QStringList styleSheets;
