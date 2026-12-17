@@ -150,6 +150,13 @@ struct ThemeSettings {
     QString toolbarFont;
     QString titleBarFont;
 
+    // Fontconfig / Rendering
+    bool fontAntialiasing = true;
+    QString fontHinting;         // "", "hintnone", "hintslight", "hintmedium", "hintfull"
+    QString fontSubpixelRgb;     // "", "none", "rgb", "bgr", "vrgb", "vbgr"
+    int fontDpi = 0;             // 0 = system/screen default, else 72-240
+    bool syncFontconfig = false; // Write ~/.config/fontconfig/conf.d/99-kute.conf
+
     // Cursor
     QString cursorTheme;
     int cursorSize = 24;
@@ -188,6 +195,9 @@ public:
     static QString configDir();
     static QString configFile();
     static QString kdeGlobalsFile();
+    static QString fontconfigFile();
+    static QString generateFontconfigXml(const ThemeSettings &settings);
+    static bool syncFontconfig(const ThemeSettings &settings);
     static QString resolvePath(const QString &path);
 
     static QStringList colorSchemeSearchPaths();

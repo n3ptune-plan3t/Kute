@@ -205,7 +205,7 @@ QPixmap renderShowcase(const QString &schemePath, const QString &titleText)
     lay->addWidget(tabs);
 
     auto *statusBar = new QStatusBar(&win);
-    statusBar->showMessage(QStringLiteral("Ready — Kute 0.0.7.1 (Apple + KDE HIG, Eye-Friendly Default Palettes)"));
+    statusBar->showMessage(QStringLiteral("Ready — Kute 0.0.7.2 (Apple + KDE HIG, Eye-Friendly Default Palettes)"));
     lay->addWidget(statusBar);
 
     win.show();
@@ -250,6 +250,11 @@ private slots:
 
         s.overrideFonts = false;
         s.serifFont = QStringLiteral("Georgia,11,-1,5,400,0,0,0,0,0");
+        s.fontAntialiasing = true;
+        s.fontHinting = QStringLiteral("hintslight");
+        s.fontSubpixelRgb = QStringLiteral("rgb");
+        s.fontDpi = 96;
+        s.syncFontconfig = true;
         s.accentColorOverride = QStringLiteral("#5b8ab8");
         s.preventUnfocusedWheelScroll = false;
         s.displayDensity = DisplayDensity::Compact;
@@ -260,6 +265,16 @@ private slots:
         QCOMPARE(loaded.style, QStringLiteral("Kute"));
         QCOMPARE(loaded.overrideFonts, false);
         QCOMPARE(loaded.serifFont, QStringLiteral("Georgia,11,-1,5,400,0,0,0,0,0"));
+        QCOMPARE(loaded.fontAntialiasing, true);
+        QCOMPARE(loaded.fontHinting, QStringLiteral("hintslight"));
+        QCOMPARE(loaded.fontSubpixelRgb, QStringLiteral("rgb"));
+        QCOMPARE(loaded.fontDpi, 96);
+        QCOMPARE(loaded.syncFontconfig, true);
+        const QString fcXml = Config::generateFontconfigXml(loaded);
+        QVERIFY(fcXml.contains(QStringLiteral("<const>hintslight</const>")));
+        QVERIFY(fcXml.contains(QStringLiteral("<const>rgb</const>")));
+        QVERIFY(fcXml.contains(QStringLiteral("<const>lcddefault</const>")));
+        QVERIFY(fcXml.contains(QStringLiteral("<double>96</double>")));
         QCOMPARE(loaded.accentColorOverride, QStringLiteral("#5b8ab8"));
         QCOMPARE(loaded.preventUnfocusedWheelScroll, false);
         QCOMPARE(loaded.displayDensity, DisplayDensity::Compact);
@@ -743,7 +758,7 @@ private slots:
     {
         const QPixmap darkShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors"),
-            QStringLiteral("Kute 0.0.7.1 — Kute Dark (Tab Ribbon & Spacing Fix)")
+            QStringLiteral("Kute 0.0.7.2 — Kute Dark (Fontconfig & Hinting)")
         );
         QVERIFY(!darkShot.isNull());
         const QString darkOut = qEnvironmentVariable("KUTE_PREVIEW_DARK_OUT");
@@ -753,7 +768,7 @@ private slots:
 
         const QPixmap lightShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteLight.colors"),
-            QStringLiteral("Kute 0.0.7.1 — Kute Light (Tab Ribbon & Spacing Fix)")
+            QStringLiteral("Kute 0.0.7.2 — Kute Light (Fontconfig & Hinting)")
         );
         QVERIFY(!lightShot.isNull());
         const QString lightOut = qEnvironmentVariable("KUTE_PREVIEW_LIGHT_OUT");

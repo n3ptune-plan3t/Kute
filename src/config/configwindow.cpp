@@ -394,7 +394,11 @@ QWidget *ConfigWindow::buildTextureTab()
 
 QWidget *ConfigWindow::buildFontsIconsTab()
 {
-    auto *page = new QWidget(this);
+    auto *scroll = new QScrollArea(this);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+
+    auto *page = new QWidget(scroll);
     auto *form = new QFormLayout(page);
 
     m_overrideFontsCheck = new QCheckBox(
@@ -418,6 +422,41 @@ QWidget *ConfigWindow::buildFontsIconsTab()
     addFontRow(QStringLiteral("Serif Font:"), m_serifFontEdit);
     addFontRow(QStringLiteral("Menu Font:"), m_menuFontEdit);
     addFontRow(QStringLiteral("Small Font:"), m_smallFontEdit);
+
+    auto *fcBox = new QGroupBox(QStringLiteral("Font Rendering (Fontconfig)"), page);
+    auto *fcForm = new QFormLayout(fcBox);
+
+    m_fontAntialiasCheck = new QCheckBox(QStringLiteral("Enable antialiasing"), fcBox);
+    fcForm->addRow(m_fontAntialiasCheck);
+
+    m_fontHintingCombo = new QComboBox(fcBox);
+    m_fontHintingCombo->addItem(QStringLiteral("System Default"), QString());
+    m_fontHintingCombo->addItem(QStringLiteral("None (hintnone)"), QStringLiteral("hintnone"));
+    m_fontHintingCombo->addItem(QStringLiteral("Slight (hintslight)"), QStringLiteral("hintslight"));
+    m_fontHintingCombo->addItem(QStringLiteral("Medium (hintmedium)"), QStringLiteral("hintmedium"));
+    m_fontHintingCombo->addItem(QStringLiteral("Full (hintfull)"), QStringLiteral("hintfull"));
+    fcForm->addRow(QStringLiteral("Hinting Style:"), m_fontHintingCombo);
+
+    m_fontSubpixelCombo = new QComboBox(fcBox);
+    m_fontSubpixelCombo->addItem(QStringLiteral("System Default"), QString());
+    m_fontSubpixelCombo->addItem(QStringLiteral("None (Grayscale)"), QStringLiteral("none"));
+    m_fontSubpixelCombo->addItem(QStringLiteral("RGB"), QStringLiteral("rgb"));
+    m_fontSubpixelCombo->addItem(QStringLiteral("BGR"), QStringLiteral("bgr"));
+    m_fontSubpixelCombo->addItem(QStringLiteral("V-RGB"), QStringLiteral("vrgb"));
+    m_fontSubpixelCombo->addItem(QStringLiteral("V-BGR"), QStringLiteral("vbgr"));
+    fcForm->addRow(QStringLiteral("Subpixel Rendering (RGBA):"), m_fontSubpixelCombo);
+
+    m_fontDpiSpin = new QSpinBox(fcBox);
+    m_fontDpiSpin->setRange(0, 240);
+    m_fontDpiSpin->setSpecialValueText(QStringLiteral("Auto / System"));
+    m_fontDpiSpin->setSuffix(QStringLiteral(" DPI"));
+    fcForm->addRow(QStringLiteral("Force Font DPI:"), m_fontDpiSpin);
+
+    m_syncFontconfigCheck = new QCheckBox(
+        QStringLiteral("Sync to ~/.config/fontconfig/conf.d/99-kute.conf on Apply"), fcBox);
+    fcForm->addRow(m_syncFontconfigCheck);
+
+    form->addRow(fcBox);
 
     const QStringList iconThemes = Config::discoverIconThemes();
     m_iconThemeCombo = new QComboBox(page);
@@ -451,7 +490,8 @@ QWidget *ConfigWindow::buildFontsIconsTab()
     m_cursorSizeSpin->setSuffix(QStringLiteral(" px"));
     form->addRow(QStringLiteral("Cursor Size:"), m_cursorSizeSpin);
 
-    return page;
+    scroll->setWidget(page);
+    return scroll;
 }
 
 QWidget *ConfigWindow::buildInterfaceTab()
@@ -898,6 +938,14 @@ void ConfigWindow::loadIntoUi()
     m_menuFontEdit->setEnabled(m_settings.overrideFonts);
     m_smallFontEdit->setEnabled(m_settings.overrideFonts);
 
+    m_fontAntialiasCheck->setChecked(m_settings.fontAntialiasing);
+    const int hintIdx = m_fontHintingCombo->findData(m_settings.fontHinting);
+    m_fontHintingCombo->setCurrentIndex(hintIdx >= 0 ? hintIdx : 0);
+    const int rgbaIdx = m_fontSubpixelCombo->findData(m_settings.fontSubpixelRgb);
+    m_fontSubpixelCombo->setCurrentIndex(rgbaIdx >= 0 ? rgbaIdx : 0);
+    m_fontDpiSpin->setValue(m_settings.fontDpi);
+    m_syncFontconfigCheck->setChecked(m_settings.syncFontconfig);
+
     m_iconThemeCombo->setCurrentText(m_settings.iconTheme);
     m_iconFallbackCombo->setCurrentText(m_settings.iconFallbackTheme);
     m_cursorThemeCombo->setCurrentText(m_settings.cursorTheme);
@@ -972,6 +1020,11 @@ ThemeSettings ConfigWindow::collectFromUi() const
     s.serifFont = m_serifFontEdit->text().trimmed();
     s.menuFont = m_menuFontEdit->text().trimmed();
     s.smallFont = m_smallFontEdit->text().trimmed();
+    s.fontAntialiasing = m_fontAntialiasCheck->isChecked();
+    s.fontHinting = m_fontHintingCombo->currentData().toString();
+    s.fontSubpixelRgb = m_fontSubpixelCombo->currentData().toString();
+    s.fontDpi = (m_fontDpiSpin->value() > 0 && m_fontDpiSpin->value() < 72) ? 72 : m_fontDpiSpin->value();
+    s.syncFontconfig = m_syncFontconfigCheck->isChecked();
     s.iconTheme = m_iconThemeCombo->currentText().trimmed();
     s.iconFallbackTheme = m_iconFallbackCombo->currentText().trimmed();
     s.cursorTheme = m_cursorThemeCombo->currentText().trimmed();
@@ -1003,6 +1056,7 @@ void ConfigWindow::applyAndSave()
     if (m_settings.syncKdeGlobals) {
         KdeColorScheme::syncToKdeGlobals(m_settings);
     }
+    Config::syncFontconfig(m_settings);
     Config::reloadStyleInstances();
     updateLivePreview();
     statusBar()->showMessage(

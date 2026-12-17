@@ -1,4 +1,4 @@
-# Kute 0.0.7.1
+# Kute 0.0.7.2
 
 A modern, lightweight, **texture-capable alternative to `qt6ct` + Qt's `Fusion` style**, built from scratch for **Qt 6 (6.4–6.12+)**, **Wayland compositors** (`niri`, KWin 6.7+, COSMIC, Mutter, `scroll`), and deep **KDE Plasma 6.7+ / KF6** integration unifying the **Apple HIG** and **KDE HIG**.
 
@@ -32,6 +32,7 @@ A modern, lightweight, **texture-capable alternative to `qt6ct` + Qt's `Fusion` 
    - Balanced `CT_MenuItem`, `CT_MenuBarItem`, `CT_HeaderSection`, `CT_ItemViewItem`, and `CT_PushButton` sizing across `Compact` (`28px`), `Default` (`32px`), and `Comfortable` (`36px`) densities.
    - Added `KuteStyle::subElementRect()` (`SE_LineEditContents`, `SE_PushButtonContents`, `SE_CheckBoxContents`, `SE_RadioButtonContents`, `SE_TabWidgetTabContents`) and removed pressed button label jitter (`PM_ButtonShiftHorizontal`/`Vertical = 0`).
    - Added **Serif Font** picker in `kute-config` (`[Fonts] serif`) wired via `QFont::insertSubstitution("serif", ...)` for Qt/QML/document views.
+   - Added **Fontconfig & Hinting controls** (`antialiasing`, `hinting`, `subpixel_rgb`, `dpi`, `sync_fontconfig`) in `kute-config` writing `~/.config/fontconfig/conf.d/99-kute.conf` and applying `QFont::HintingPreference` / antialiasing live in `KutePlatformTheme`.
 
 ## Quick Build & Install
 

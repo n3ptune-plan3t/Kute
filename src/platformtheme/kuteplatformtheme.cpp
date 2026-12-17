@@ -574,6 +574,34 @@ void KutePlatformTheme::readSettings()
     m_toolbarFont = parseFontOrFallback(m_settings.toolbarFont, m_generalFont);
     m_titleBarFont = parseFontOrFallback(m_settings.titleBarFont, m_generalFont);
 
+    auto applyRenderPrefs = [&](QFont &f) {
+        QFont::StyleStrategy strat = f.styleStrategy();
+        if (!m_settings.fontAntialiasing) {
+            strat = static_cast<QFont::StyleStrategy>(strat | QFont::NoAntialias);
+        } else {
+            strat = static_cast<QFont::StyleStrategy>(strat | QFont::PreferAntialias);
+        }
+        f.setStyleStrategy(strat);
+
+        if (m_settings.fontHinting == QStringLiteral("hintnone")) {
+            f.setHintingPreference(QFont::PreferNoHinting);
+        } else if (m_settings.fontHinting == QStringLiteral("hintslight")
+                   || m_settings.fontHinting == QStringLiteral("hintmedium")) {
+            f.setHintingPreference(QFont::PreferVerticalHinting);
+        } else if (m_settings.fontHinting == QStringLiteral("hintfull")) {
+            f.setHintingPreference(QFont::PreferFullHinting);
+        } else {
+            f.setHintingPreference(QFont::PreferDefaultHinting);
+        }
+    };
+    applyRenderPrefs(m_generalFont);
+    applyRenderPrefs(m_fixedFont);
+    applyRenderPrefs(m_serifFont);
+    applyRenderPrefs(m_menuFont);
+    applyRenderPrefs(m_smallFont);
+    applyRenderPrefs(m_toolbarFont);
+    applyRenderPrefs(m_titleBarFont);
+
     QCoreApplication::setAttribute(Qt::AA_DontShowIconsInMenus, !m_settings.menusHaveIcons);
 
     if (hasWidgets()) {

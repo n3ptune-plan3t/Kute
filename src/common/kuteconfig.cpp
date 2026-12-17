@@ -219,6 +219,12 @@ ThemeSettings Config::load()
     s.smallFont = ini.value(QStringLiteral("small")).toString();
     s.toolbarFont = ini.value(QStringLiteral("toolbar")).toString();
     s.titleBarFont = ini.value(QStringLiteral("titlebar")).toString();
+    s.fontAntialiasing = ini.value(QStringLiteral("antialiasing"), s.fontAntialiasing).toBool();
+    s.fontHinting = ini.value(QStringLiteral("hinting"), s.fontHinting).toString().trimmed().toLower();
+    s.fontSubpixelRgb = ini.value(QStringLiteral("subpixel_rgb"), s.fontSubpixelRgb).toString().trimmed().toLower();
+    const int loadedDpi = ini.value(QStringLiteral("dpi"), s.fontDpi).toInt();
+    s.fontDpi = (loadedDpi <= 0) ? 0 : qBound(72, loadedDpi, 240);
+    s.syncFontconfig = ini.value(QStringLiteral("sync_fontconfig"), s.syncFontconfig).toBool();
     ini.endGroup();
 
     ini.beginGroup(QStringLiteral("Cursor"));
@@ -376,6 +382,11 @@ bool Config::save(const ThemeSettings &s)
     ini.setValue(QStringLiteral("small"), s.smallFont);
     ini.setValue(QStringLiteral("toolbar"), s.toolbarFont);
     ini.setValue(QStringLiteral("titlebar"), s.titleBarFont);
+    ini.setValue(QStringLiteral("antialiasing"), s.fontAntialiasing);
+    ini.setValue(QStringLiteral("hinting"), s.fontHinting);
+    ini.setValue(QStringLiteral("subpixel_rgb"), s.fontSubpixelRgb);
+    ini.setValue(QStringLiteral("dpi"), s.fontDpi);
+    ini.setValue(QStringLiteral("sync_fontconfig"), s.syncFontconfig);
     ini.endGroup();
 
     ini.beginGroup(QStringLiteral("Cursor"));
@@ -507,6 +518,68 @@ void Config::registerStyleInstance(StyleInstance *instance)
 void Config::unregisterStyleInstance(StyleInstance *instance)
 {
     s_styleInstances.remove(instance);
+}
+
+QString Config::fontconfigFile()
+{
+    const QString cfgHome = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
+    return cfgHome + QStringLiteral("/fontconfig/conf.d/99-kute.conf");
+}
+
+QString Config::generateFontconfigXml(const ThemeSettings &s)
+{
+    QString xml;
+    xml += QStringLiteral("<?xml version=\"1.0\"?>\n");
+    xml += QStringLiteral("<!DOCTYPE fontconfig SYSTEM \"urn:fontconfig:fonts.dtd\">\n");
+    xml += QStringLiteral("<!-- Managed by Kute — enable/disable in kute-config (Fonts & Icons) -->\n");
+    xml += QStringLiteral("<fontconfig>\n");
+    xml += QStringLiteral("  <match target=\"font\">\n");
+    xml += QStringLiteral("    <edit name=\"antialias\" mode=\"assign\"><bool>%1</bool></edit>\n")
+               .arg(s.fontAntialiasing ? QStringLiteral("true") : QStringLiteral("false"));
+
+    if (!s.fontHinting.isEmpty()) {
+        const bool enableHint = (s.fontHinting != QStringLiteral("hintnone"));
+        xml += QStringLiteral("    <edit name=\"hinting\" mode=\"assign\"><bool>%1</bool></edit>\n")
+                   .arg(enableHint ? QStringLiteral("true") : QStringLiteral("false"));
+        xml += QStringLiteral("    <edit name=\"hintstyle\" mode=\"assign\"><const>%1</const></edit>\n")
+                   .arg(s.fontHinting);
+    }
+
+    if (!s.fontSubpixelRgb.isEmpty()) {
+        xml += QStringLiteral("    <edit name=\"rgba\" mode=\"assign\"><const>%1</const></edit>\n")
+                   .arg(s.fontSubpixelRgb);
+        if (s.fontSubpixelRgb != QStringLiteral("none")) {
+            xml += QStringLiteral("    <edit name=\"lcdfilter\" mode=\"assign\"><const>lcddefault</const></edit>\n");
+        }
+    }
+
+    if (s.fontDpi > 0) {
+        xml += QStringLiteral("    <edit name=\"dpi\" mode=\"assign\"><double>%1</double></edit>\n")
+                   .arg(s.fontDpi);
+    }
+    xml += QStringLiteral("  </match>\n");
+    xml += QStringLiteral("</fontconfig>\n");
+    return xml;
+}
+
+bool Config::syncFontconfig(const ThemeSettings &s)
+{
+    const QString path = fontconfigFile();
+    if (!s.syncFontconfig) {
+        return !QFile::exists(path) || QFile::remove(path);
+    }
+    const QFileInfo fi(path);
+    if (!QDir().mkpath(fi.absolutePath())) {
+        return false;
+    }
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+        return false;
+    }
+    const QByteArray data = generateFontconfigXml(s).toUtf8();
+    const bool ok = (f.write(data) == data.size());
+    f.close();
+    return ok;
 }
 
 void Config::reloadStyleInstances()

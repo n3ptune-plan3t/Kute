@@ -99,6 +99,11 @@ private:
     QLineEdit *m_serifFontEdit = nullptr;
     QLineEdit *m_menuFontEdit = nullptr;
     QLineEdit *m_smallFontEdit = nullptr;
+    QCheckBox *m_fontAntialiasCheck = nullptr;
+    QComboBox *m_fontHintingCombo = nullptr;
+    QComboBox *m_fontSubpixelCombo = nullptr;
+    QSpinBox *m_fontDpiSpin = nullptr;
+    QCheckBox *m_syncFontconfigCheck = nullptr;
     QComboBox *m_iconThemeCombo = nullptr;
     QComboBox *m_iconFallbackCombo = nullptr;
     QComboBox *m_cursorThemeCombo = nullptr;
