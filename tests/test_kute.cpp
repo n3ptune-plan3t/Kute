@@ -205,7 +205,7 @@ QPixmap renderShowcase(const QString &schemePath, const QString &titleText)
     lay->addWidget(tabs);
 
     auto *statusBar = new QStatusBar(&win);
-    statusBar->showMessage(QStringLiteral("Ready — Kute 0.0.6 (Apple + KDE HIG, Eye-Friendly Default Palettes)"));
+    statusBar->showMessage(QStringLiteral("Ready — Kute 0.0.7 (Apple + KDE HIG, Eye-Friendly Default Palettes)"));
     lay->addWidget(statusBar);
 
     win.show();
@@ -249,6 +249,7 @@ private slots:
         s.texture.surfaceOverrides.insert(SurfaceMenus, menuProfile);
 
         s.overrideFonts = false;
+        s.serifFont = QStringLiteral("Georgia,11,-1,5,400,0,0,0,0,0");
         s.accentColorOverride = QStringLiteral("#5b8ab8");
         s.preventUnfocusedWheelScroll = false;
         s.displayDensity = DisplayDensity::Compact;
@@ -258,6 +259,7 @@ private slots:
         const ThemeSettings loaded = Config::load();
         QCOMPARE(loaded.style, QStringLiteral("Kute"));
         QCOMPARE(loaded.overrideFonts, false);
+        QCOMPARE(loaded.serifFont, QStringLiteral("Georgia,11,-1,5,400,0,0,0,0,0"));
         QCOMPARE(loaded.accentColorOverride, QStringLiteral("#5b8ab8"));
         QCOMPARE(loaded.preventUnfocusedWheelScroll, false);
         QCOMPARE(loaded.displayDensity, DisplayDensity::Compact);
@@ -638,11 +640,79 @@ private slots:
         QCOMPARE(style->tabBarStyle(), TabBarStyle::Card);
     }
 
+    void testAppleAndKdeHigSpacingGrid()
+    {
+        auto *style = new KuteStyle();
+        qApp->setStyle(style);
+
+        // Default density lands on clean 4px/2px sub-grid metrics
+        style->setDisplayDensity(DisplayDensity::Default);
+        QCOMPARE(style->pixelMetric(QStyle::PM_LayoutHorizontalSpacing), 8);
+        QCOMPARE(style->pixelMetric(QStyle::PM_LayoutVerticalSpacing), 8);
+        QCOMPARE(style->pixelMetric(QStyle::PM_LayoutLeftMargin), 12);
+        QCOMPARE(style->pixelMetric(QStyle::PM_ButtonMargin), 8);
+        QCOMPARE(style->pixelMetric(QStyle::PM_ToolBarItemSpacing), 6);
+        QCOMPARE(style->pixelMetric(QStyle::PM_CheckBoxLabelSpacing), 8);
+        QCOMPARE(style->pixelMetric(QStyle::PM_DialogButtonsButtonWidth), 84);
+        QCOMPARE(style->pixelMetric(QStyle::PM_SplitterWidth), 6);
+        QCOMPARE(style->pixelMetric(QStyle::PM_TabBarBaseHeight), 0);
+
+        // Proximity grouping: companion/label tight < sibling normal < container wide
+        const int tightV = style->layoutSpacing(QSizePolicy::Label, QSizePolicy::LineEdit, Qt::Vertical);
+        const int tightPair = style->layoutSpacing(QSizePolicy::LineEdit, QSizePolicy::PushButton, Qt::Horizontal);
+        const int normalSibling = style->layoutSpacing(QSizePolicy::PushButton, QSizePolicy::PushButton, Qt::Horizontal);
+        const int groupGap = style->layoutSpacing(QSizePolicy::GroupBox, QSizePolicy::GroupBox, Qt::Vertical);
+        QVERIFY(tightV < normalSibling);
+        QVERIFY(tightPair < normalSibling);
+        QVERIFY(groupGap > normalSibling);
+
+        // Compact / Default / Comfortable scale monotonically with square compact buttons
+        QStyleOptionButton dotsOpt;
+        dotsOpt.text = QStringLiteral("...");
+        style->setDisplayDensity(DisplayDensity::Compact);
+        const QSize compactDots = style->sizeFromContents(QStyle::CT_PushButton, &dotsOpt, QSize(14, 14));
+        QCOMPARE(compactDots.height(), 28);
+        style->setDisplayDensity(DisplayDensity::Default);
+        const QSize defaultDots = style->sizeFromContents(QStyle::CT_PushButton, &dotsOpt, QSize(14, 14));
+        QCOMPARE(defaultDots.height(), 32);
+        style->setDisplayDensity(DisplayDensity::Comfortable);
+        const QSize comfyDots = style->sizeFromContents(QStyle::CT_PushButton, &dotsOpt, QSize(14, 14));
+        QCOMPARE(comfyDots.height(), 36);
+        QVERIFY(compactDots.height() < defaultDots.height() && defaultDots.height() < comfyDots.height());
+
+        // Zero pressed button text jitter (specular sheen communicates press)
+        QCOMPARE(style->pixelMetric(QStyle::PM_ButtonShiftHorizontal), 0);
+        QCOMPARE(style->pixelMetric(QStyle::PM_ButtonShiftVertical), 0);
+
+        // Symmetric subElementRect padding on framed QLineEdit vs frameless inline editor
+        style->setDisplayDensity(DisplayDensity::Default);
+        QStyleOptionFrame leFramed;
+        leFramed.rect = QRect(0, 0, 200, 32);
+        leFramed.lineWidth = 1;
+        const QRect framedContents = style->subElementRect(QStyle::SE_LineEditContents, &leFramed);
+        QCOMPARE(framedContents, QRect(8, 2, 184, 28));
+
+        QStyleOptionFrame leFlat;
+        leFlat.rect = QRect(0, 0, 200, 32);
+        leFlat.lineWidth = 0;
+        QCOMPARE(style->subElementRect(QStyle::SE_LineEditContents, &leFlat), QRect(0, 0, 200, 32));
+
+        // ItemView row height scales cleanly across densities
+        QStyleOptionViewItem itemOpt;
+        style->setDisplayDensity(DisplayDensity::Compact);
+        const int ivCompact = style->sizeFromContents(QStyle::CT_ItemViewItem, &itemOpt, QSize(100, 14)).height();
+        style->setDisplayDensity(DisplayDensity::Default);
+        const int ivDefault = style->sizeFromContents(QStyle::CT_ItemViewItem, &itemOpt, QSize(100, 14)).height();
+        style->setDisplayDensity(DisplayDensity::Comfortable);
+        const int ivComfy = style->sizeFromContents(QStyle::CT_ItemViewItem, &itemOpt, QSize(100, 14)).height();
+        QVERIFY(ivCompact < ivDefault && ivDefault < ivComfy);
+    }
+
     void testOffscreenStyleRenderDarkAndLight()
     {
         const QPixmap darkShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors"),
-            QStringLiteral("Kute 0.0.6 — Kute Dark (Calm Graphite + Apple/KDE HIG)")
+            QStringLiteral("Kute 0.0.7 — Kute Dark (Spatial Rhythm & HIG Spacing)")
         );
         QVERIFY(!darkShot.isNull());
         const QString darkOut = qEnvironmentVariable("KUTE_PREVIEW_DARK_OUT");
@@ -652,7 +722,7 @@ private slots:
 
         const QPixmap lightShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteLight.colors"),
-            QStringLiteral("Kute 0.0.6 — Kute Light (Soft Alabaster + Apple/KDE HIG)")
+            QStringLiteral("Kute 0.0.7 — Kute Light (Spatial Rhythm & HIG Spacing)")
         );
         QVERIFY(!lightShot.isNull());
         const QString lightOut = qEnvironmentVariable("KUTE_PREVIEW_LIGHT_OUT");

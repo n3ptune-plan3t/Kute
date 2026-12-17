@@ -1,4 +1,4 @@
-# Kute 0.0.6
+# Kute 0.0.7
 
 A modern, lightweight, **texture-capable alternative to `qt6ct` + Qt's `Fusion` style**, built from scratch for **Qt 6 (6.4–6.12+)**, **Wayland compositors** (`niri`, KWin 6.7+, COSMIC, Mutter, `scroll`), and deep **KDE Plasma 6.7+ / KF6** integration unifying the **Apple HIG** and **KDE HIG**.
 
@@ -24,6 +24,14 @@ A modern, lightweight, **texture-capable alternative to `qt6ct` + Qt's `Fusion` 
    - Strict `corner_radius = 0` geometry + decoupled `scrollbar_radius` thumb rounding.
    - `QPixmapCache::clear()` on live theme reload and tight blur-rect re-sync/clear on menu `Resize`/`Hide`.
    - `Compact` / `Default` / `Comfortable` display density, `Card` / `Underline` tab bar style across all 4 orientations, full-width `QTreeView` alternating-row branch gutter, and Ignored Applications list UI in `kute-config`.
+
+7. **Kute 0.0.7 Spatial Rhythm & Apple/KDE HIG Spacing Overhaul**
+   - Strict 4px/2px spacing sub-grid aligned with Apple HIG (`8pt` control gaps, `12–16pt` container padding) and KDE Kirigami `Units` (`smallSpacing=4`, `mediumSpacing=6`, `largeSpacing=8`).
+   - Added `KuteStyle::layoutSpacing()` for semantic proximity grouping (tight label-to-input & `LineEdit`+`...` pairs, medium sibling controls, generous `GroupBox`/`TabWidget` separation).
+   - Unified `.adjusted(1.0, 1.0, -1.0, -1.0)` outer insets across `QPushButton`, `QLineEdit`, `QComboBox`, and `QSpinBox` so adjacent controls share identical baselines.
+   - Balanced `CT_MenuItem`, `CT_MenuBarItem`, `CT_HeaderSection`, `CT_ItemViewItem`, and `CT_PushButton` sizing across `Compact` (`28px`), `Default` (`32px`), and `Comfortable` (`36px`) densities.
+   - Added `KuteStyle::subElementRect()` (`SE_LineEditContents`, `SE_PushButtonContents`, `SE_CheckBoxContents`, `SE_RadioButtonContents`, `SE_TabWidgetTabContents`) and removed pressed button label jitter (`PM_ButtonShiftHorizontal`/`Vertical = 0`).
+   - Added **Serif Font** picker in `kute-config` (`[Fonts] serif`) wired via `QFont::insertSubstitution("serif", ...)` for Qt/QML/document views.
 
 ## Quick Build & Install
 

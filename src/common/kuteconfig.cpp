@@ -214,6 +214,7 @@ ThemeSettings Config::load()
     s.overrideFonts = ini.value(QStringLiteral("override_fonts"), s.overrideFonts).toBool();
     s.generalFont = ini.value(QStringLiteral("general")).toString();
     s.fixedFont = ini.value(QStringLiteral("fixed")).toString();
+    s.serifFont = ini.value(QStringLiteral("serif")).toString();
     s.menuFont = ini.value(QStringLiteral("menu")).toString();
     s.smallFont = ini.value(QStringLiteral("small")).toString();
     s.toolbarFont = ini.value(QStringLiteral("toolbar")).toString();
@@ -370,6 +371,7 @@ bool Config::save(const ThemeSettings &s)
     ini.setValue(QStringLiteral("override_fonts"), s.overrideFonts);
     ini.setValue(QStringLiteral("general"), s.generalFont);
     ini.setValue(QStringLiteral("fixed"), s.fixedFont);
+    ini.setValue(QStringLiteral("serif"), s.serifFont);
     ini.setValue(QStringLiteral("menu"), s.menuFont);
     ini.setValue(QStringLiteral("small"), s.smallFont);
     ini.setValue(QStringLiteral("toolbar"), s.toolbarFont);

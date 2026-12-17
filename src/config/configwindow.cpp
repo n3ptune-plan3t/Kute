@@ -414,6 +414,7 @@ QWidget *ConfigWindow::buildFontsIconsTab()
 
     addFontRow(QStringLiteral("General UI Font:"), m_generalFontEdit);
     addFontRow(QStringLiteral("Monospace Font:"), m_fixedFontEdit);
+    addFontRow(QStringLiteral("Serif Font:"), m_serifFontEdit);
     addFontRow(QStringLiteral("Menu Font:"), m_menuFontEdit);
     addFontRow(QStringLiteral("Small Font:"), m_smallFontEdit);
 
@@ -880,10 +881,12 @@ void ConfigWindow::loadIntoUi()
     m_overrideFontsCheck->setChecked(m_settings.overrideFonts);
     m_generalFontEdit->setText(m_settings.generalFont);
     m_fixedFontEdit->setText(m_settings.fixedFont);
+    m_serifFontEdit->setText(m_settings.serifFont);
     m_menuFontEdit->setText(m_settings.menuFont);
     m_smallFontEdit->setText(m_settings.smallFont);
     m_generalFontEdit->setEnabled(m_settings.overrideFonts);
     m_fixedFontEdit->setEnabled(m_settings.overrideFonts);
+    m_serifFontEdit->setEnabled(m_settings.overrideFonts);
     m_menuFontEdit->setEnabled(m_settings.overrideFonts);
     m_smallFontEdit->setEnabled(m_settings.overrideFonts);
 
@@ -958,6 +961,7 @@ ThemeSettings ConfigWindow::collectFromUi() const
     s.overrideFonts = m_overrideFontsCheck->isChecked();
     s.generalFont = m_generalFontEdit->text().trimmed();
     s.fixedFont = m_fixedFontEdit->text().trimmed();
+    s.serifFont = m_serifFontEdit->text().trimmed();
     s.menuFont = m_menuFontEdit->text().trimmed();
     s.smallFont = m_smallFontEdit->text().trimmed();
     s.iconTheme = m_iconThemeCombo->currentText().trimmed();

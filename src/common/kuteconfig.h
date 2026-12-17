@@ -144,6 +144,7 @@ struct ThemeSettings {
     bool overrideFonts = true;
     QString generalFont;
     QString fixedFont;
+    QString serifFont;
     QString menuFont;
     QString smallFont;
     QString toolbarFont;

@@ -88,6 +88,7 @@ KutePlatformTheme::KutePlatformTheme()
     if (const QFont *fix = QGenericUnixTheme::font(QPlatformTheme::FixedFont)) {
         m_fixedFont = *fix;
     }
+    m_serifFont = QFont(QStringLiteral("serif"));
 
     m_reloadDebounce.setSingleShot(true);
     m_reloadDebounce.setInterval(150);
@@ -563,6 +564,11 @@ void KutePlatformTheme::readSettings()
 
     m_generalFont = parseFontOrFallback(m_settings.generalFont, sysFont);
     m_fixedFont = parseFontOrFallback(m_settings.fixedFont, fixFont);
+    m_serifFont = parseFontOrFallback(m_settings.serifFont, QFont(QStringLiteral("serif")));
+    QFont::removeSubstitutions(QStringLiteral("serif"));
+    if (m_settings.overrideFonts && !m_settings.serifFont.isEmpty() && !m_serifFont.family().isEmpty()) {
+        QFont::insertSubstitution(QStringLiteral("serif"), m_serifFont.family());
+    }
     m_menuFont = parseFontOrFallback(m_settings.menuFont, m_generalFont);
     m_smallFont = parseFontOrFallback(m_settings.smallFont, m_generalFont);
     m_toolbarFont = parseFontOrFallback(m_settings.toolbarFont, m_generalFont);

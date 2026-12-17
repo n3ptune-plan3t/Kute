@@ -87,6 +87,7 @@ private:
     std::optional<QPalette> m_palette;
     QFont m_generalFont;
     QFont m_fixedFont;
+    QFont m_serifFont;
     QFont m_menuFont;
     QFont m_smallFont;
     QFont m_toolbarFont;

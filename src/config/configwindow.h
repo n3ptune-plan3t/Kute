@@ -96,6 +96,7 @@ private:
     QCheckBox *m_overrideFontsCheck = nullptr;
     QLineEdit *m_generalFontEdit = nullptr;
     QLineEdit *m_fixedFontEdit = nullptr;
+    QLineEdit *m_serifFontEdit = nullptr;
     QLineEdit *m_menuFontEdit = nullptr;
     QLineEdit *m_smallFontEdit = nullptr;
     QComboBox *m_iconThemeCombo = nullptr;
