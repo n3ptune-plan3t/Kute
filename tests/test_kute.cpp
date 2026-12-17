@@ -205,7 +205,7 @@ QPixmap renderShowcase(const QString &schemePath, const QString &titleText)
     lay->addWidget(tabs);
 
     auto *statusBar = new QStatusBar(&win);
-    statusBar->showMessage(QStringLiteral("Ready — Kute 0.0.7.2 (Apple + KDE HIG, Eye-Friendly Default Palettes)"));
+    statusBar->showMessage(QStringLiteral("Ready — Kute 0.0.8 (HIG Seamless Textures & Optical Sheen)"));
     lay->addWidget(statusBar);
 
     win.show();
@@ -754,11 +754,78 @@ private slots:
         QVERIFY(style->subElementRect(QStyle::SE_TabWidgetTabContents, &twOpt, &tw).right() <= twOpt.rect.right() - twOpt.tabBarSize.width() + 2);
     }
 
+    void testSeamlessCenteredTexturesAndHighContrast()
+    {
+        TextureEngine engine;
+        TextureSettings ts;
+        ts.surfaceMask = SurfaceWindow | SurfaceControls | SurfaceMenus | SurfaceToolbars | SurfaceInputs;
+        ts.opacity = 0.25;
+        ts.blend = TextureBlend::SoftLight;
+        engine.setSettings(ts);
+
+        const TextureType types[] = {
+            TextureType::PaperGrain,
+            TextureType::BrushedMetal,
+            TextureType::LinenWeave,
+            TextureType::FrostedGlass,
+        };
+
+        for (TextureType t : types) {
+            TextureProfile prof;
+            prof.type = t;
+            prof.opacity = 0.25;
+            prof.scale = 1.0;
+            const QPixmap pm = engine.textureTileForProfile(prof, 1.0, true, nullptr);
+            QVERIFY(!pm.isNull());
+            const QImage img = pm.toImage();
+            double sum = 0.0;
+            int count = 0;
+            for (int y = 0; y < img.height(); ++y) {
+                for (int x = 0; x < img.width(); ++x) {
+                    sum += qGray(img.pixel(x, y));
+                    ++count;
+                }
+            }
+            const double mean = sum / qMax(1, count);
+            // Centered luminance around mid-gray (128) keeps SoftLight/Overlay contrast-safe
+            QVERIFY2(mean >= 112.0 && mean <= 144.0,
+                     qPrintable(QStringLiteral("Texture %1 mean %2 drifted from mid-gray 128")
+                                    .arg(static_cast<int>(t)).arg(mean)));
+
+            // Verify no baked vertical gradient seam (top row vs bottom row mean luminance)
+            if (t == TextureType::FrostedGlass) {
+                double topSum = 0.0;
+                double botSum = 0.0;
+                for (int x = 0; x < img.width(); ++x) {
+                    topSum += qGray(img.pixel(x, 0));
+                    botSum += qGray(img.pixel(x, img.height() - 1));
+                }
+                const double seamDelta = std::abs((topSum - botSum) / img.width());
+                QVERIFY2(seamDelta < 12.0,
+                         qPrintable(QStringLiteral("FrostedGlass vertical seam delta %1 too high").arg(seamDelta)));
+            }
+        }
+
+        // Verify High Contrast mode completely flattens procedural textures
+        QImage baseImg(64, 64, QImage::Format_ARGB32_Premultiplied);
+        baseImg.fill(QColor(40, 44, 52));
+        QImage hcImg = baseImg;
+        {
+            ts.type = TextureType::PaperGrain;
+            ts.opacity = 0.45;
+            engine.setSettings(ts);
+            engine.setHighContrast(true);
+            QPainter p(&hcImg);
+            engine.paintSurfaceTexture(&p, QRectF(0, 0, 64, 64), SurfaceWindow, QColor(40, 44, 52));
+        }
+        QCOMPARE(hcImg, baseImg);
+    }
+
     void testOffscreenStyleRenderDarkAndLight()
     {
         const QPixmap darkShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors"),
-            QStringLiteral("Kute 0.0.7.2 — Kute Dark (Fontconfig & Hinting)")
+            QStringLiteral("Kute 0.0.8 — Kute Dark (HIG Seamless Textures)")
         );
         QVERIFY(!darkShot.isNull());
         const QString darkOut = qEnvironmentVariable("KUTE_PREVIEW_DARK_OUT");
@@ -768,7 +835,7 @@ private slots:
 
         const QPixmap lightShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteLight.colors"),
-            QStringLiteral("Kute 0.0.7.2 — Kute Light (Fontconfig & Hinting)")
+            QStringLiteral("Kute 0.0.8 — Kute Light (HIG Seamless Textures)")
         );
         QVERIFY(!lightShot.isNull());
         const QString lightOut = qEnvironmentVariable("KUTE_PREVIEW_LIGHT_OUT");

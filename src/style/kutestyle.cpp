@@ -101,6 +101,7 @@ void KuteStyle::reloadSettings()
     const QString appName = QCoreApplication::instance() ? QCoreApplication::applicationName() : QString();
     const ThemeSettings s = Config::loadForApplication(appName);
     m_texture.setSettings(s.texture);
+    m_texture.setHighContrast(s.highContrast);
 
     if (s.customPalette && !s.colorSchemePath.isEmpty()) {
         KdeColorScheme::loadPalette(s.colorSchemePath, &m_decorations);

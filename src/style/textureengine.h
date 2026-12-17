@@ -19,8 +19,12 @@ public:
     void setSettings(const TextureSettings &settings);
     const TextureSettings &settings() const { return m_settings; }
 
+    // Apple/Fluent HIG accessibility rule: flatten procedural textures when High Contrast is active.
+    void setHighContrast(bool enabled);
+    bool highContrast() const { return m_highContrast; }
+
     // Paints per-surface configured texture inside clipPath (or rect) with optional
-    // window-anchored seamless tiling and palette-aware SVG colorization.
+    // window-anchored seamless tiling, deference attenuation, and palette-aware SVG colorization.
     void paintSurfaceTexture(QPainter *painter,
                              const QRectF &rect,
                              TextureSurfaceFlag surfaceFlag,
@@ -47,6 +51,7 @@ public:
 
 private:
     static QPainter::CompositionMode toCompositionMode(TextureBlend blend);
+    static qreal surfaceDeferenceFactor(TextureSurfaceFlag surfaceFlag);
     static QPixmap generatePaperGrain(int sizePx, qreal dpr, bool darkSurface);
     static QPixmap generateBrushedMetal(int sizePx, qreal dpr, bool darkSurface);
     static QPixmap generateLinenWeave(int sizePx, qreal dpr, bool darkSurface);
@@ -56,6 +61,7 @@ private:
     static QPixmap loadCustomTexture(const TextureProfile &profile, qreal dpr, const QPalette *palette);
 
     TextureSettings m_settings;
+    bool m_highContrast = false;
 };
 
 } // namespace Kute

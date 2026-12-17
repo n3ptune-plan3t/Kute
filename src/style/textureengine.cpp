@@ -4,6 +4,7 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QImage>
+#include <QLinearGradient>
 #include <QPixmapCache>
 #include <QRegularExpression>
 #ifdef QT_WIDGETS_LIB
@@ -27,9 +28,43 @@ inline uint32_t hash2D(uint32_t x, uint32_t y, uint32_t seed)
     return h ^ (h >> 16);
 }
 
-inline qreal hashFloat(uint32_t x, uint32_t y, uint32_t seed)
+inline qreal hashSigned(uint32_t x, uint32_t y, uint32_t seed)
 {
-    return static_cast<qreal>(hash2D(x, y, seed) & 0xFFFFu) / 65535.0;
+    // Centered in [-1.0, +1.0] for luminance-neutral SoftLight/Overlay blending
+    return (static_cast<qreal>(hash2D(x, y, seed) & 0xFFFFu) / 32767.5) - 1.0;
+}
+
+inline qreal smoothstep(qreal t)
+{
+    return t * t * (3.0 - 2.0 * t);
+}
+
+// Toroidal (seamlessly wrapped) bilinear value noise over [0, periodX) x [0, periodY)
+inline qreal toroidalValueNoise(qreal u, qreal v, uint32_t periodX, uint32_t periodY, uint32_t seed)
+{
+    const qreal fx = u * static_cast<qreal>(periodX);
+    const qreal fy = v * static_cast<qreal>(periodY);
+    const uint32_t x0 = static_cast<uint32_t>(std::floor(fx)) % periodX;
+    const uint32_t y0 = static_cast<uint32_t>(std::floor(fy)) % periodY;
+    const uint32_t x1 = (x0 + 1u) % periodX;
+    const uint32_t y1 = (y0 + 1u) % periodY;
+    const qreal tx = smoothstep(fx - std::floor(fx));
+    const qreal ty = smoothstep(fy - std::floor(fy));
+
+    const qreal n00 = hashSigned(x0, y0, seed);
+    const qreal n10 = hashSigned(x1, y0, seed);
+    const qreal n01 = hashSigned(x0, y1, seed);
+    const qreal n11 = hashSigned(x1, y1, seed);
+
+    const qreal nx0 = n00 + (n10 - n00) * tx;
+    const qreal nx1 = n01 + (n11 - n01) * tx;
+    return nx0 + (nx1 - nx0) * ty;
+}
+
+// Wrap a centered noise sample [-1, +1] around neutral mid-gray (128) with calibrated amplitude
+inline int neutralGray(qreal centeredSample, qreal amplitude)
+{
+    return qBound(0, qRound(128.0 + centeredSample * amplitude), 255);
 }
 
 } // namespace
@@ -37,6 +72,11 @@ inline qreal hashFloat(uint32_t x, uint32_t y, uint32_t seed)
 void TextureEngine::setSettings(const TextureSettings &settings)
 {
     m_settings = settings;
+}
+
+void TextureEngine::setHighContrast(bool enabled)
+{
+    m_highContrast = enabled;
 }
 
 void TextureEngine::clearCache()
@@ -75,18 +115,42 @@ QPainter::CompositionMode TextureEngine::toCompositionMode(TextureBlend blend)
     return QPainter::CompositionMode_SoftLight;
 }
 
+qreal TextureEngine::surfaceDeferenceFactor(TextureSurfaceFlag surfaceFlag)
+{
+    // Apple HIG & Fluent Design deference hierarchy:
+    // Calm reading/typing fields receive the lightest grain; elevated controls keep full tactility.
+    switch (surfaceFlag) {
+    case SurfaceInputs:   return 0.45;
+    case SurfaceWindow:   return 0.85;
+    case SurfaceToolbars: return 0.90;
+    case SurfaceMenus:    return 0.85;
+    case SurfaceControls: return 1.00;
+    case SurfaceNone:     return 0.00;
+    case SurfaceAll:      return 1.00;
+    }
+    return 1.00;
+}
+
 QPixmap TextureEngine::generatePaperGrain(int sizePx, qreal dpr, bool darkSurface)
 {
+    // Calm matte Mica-inspired paper grain: toroidal dual-octave isotropic value noise
+    // plus subtle anti-banding micro-dither, centered strictly around mid-gray (128).
     QImage img(sizePx, sizePx, QImage::Format_ARGB32_Premultiplied);
     const uint32_t seed = darkSurface ? 0x5A17C3u : 0x3B91E7u;
+    const uint32_t coarsePeriod = static_cast<uint32_t>(qMax(6, sizePx / 6));
+    const qreal amplitude = darkSurface ? 28.0 : 24.0;
+    const qreal invSize = 1.0 / static_cast<qreal>(qMax(1, sizePx));
 
     for (int y = 0; y < sizePx; ++y) {
         auto *scan = reinterpret_cast<QRgb *>(img.scanLine(y));
+        const qreal v = static_cast<qreal>(y) * invSize;
         for (int x = 0; x < sizePx; ++x) {
-            const qreal fine = hashFloat(uint32_t(x), uint32_t(y), seed);
-            const qreal coarse = hashFloat(uint32_t(x / 3), uint32_t(y / 3), seed ^ 0x9E3779B9u);
-            const int v = qBound(0, qRound((fine * 0.72 + coarse * 0.28) * 255.0), 255);
-            scan[x] = qRgba(v, v, v, 255);
+            const qreal u = static_cast<qreal>(x) * invSize;
+            const qreal fine = hashSigned(static_cast<uint32_t>(x), static_cast<uint32_t>(y), seed);
+            const qreal coarse = toroidalValueNoise(u, v, coarsePeriod, coarsePeriod, seed ^ 0x9E3779B9u);
+            const qreal sample = fine * 0.58 + coarse * 0.42;
+            const int g = neutralGray(sample, amplitude);
+            scan[x] = qRgba(g, g, g, 255);
         }
     }
     QPixmap pm = QPixmap::fromImage(img);
@@ -96,19 +160,25 @@ QPixmap TextureEngine::generatePaperGrain(int sizePx, qreal dpr, bool darkSurfac
 
 QPixmap TextureEngine::generateBrushedMetal(int sizePx, qreal dpr, bool darkSurface)
 {
+    // Seamless periodic horizontal anisotropic streaks: wrapped X modulation + smooth harmonic sheen.
     QImage img(sizePx, sizePx, QImage::Format_ARGB32_Premultiplied);
     const uint32_t seed = darkSurface ? 0x71C2A9u : 0x18F4D2u;
+    const uint32_t streakPeriodX = static_cast<uint32_t>(qMax(4, sizePx / 16));
+    const uint32_t bandCyclesY = static_cast<uint32_t>(qMax(2, sizePx / 32));
+    const qreal amplitude = darkSurface ? 30.0 : 26.0;
+    const qreal invSize = 1.0 / static_cast<qreal>(qMax(1, sizePx));
 
     for (int y = 0; y < sizePx; ++y) {
         auto *scan = reinterpret_cast<QRgb *>(img.scanLine(y));
-        const qreal rowBase = hashFloat(0u, uint32_t(y), seed);
-        const qreal rowBand = 0.5 + 0.5 * std::sin((2.0 * M_PI * y) / qMax(8, sizePx / 4));
+        const qreal v = static_cast<qreal>(y) * invSize;
+        const qreal rowBase = hashSigned(0u, static_cast<uint32_t>(y), seed);
+        const qreal rowBand = std::sin(2.0 * M_PI * static_cast<qreal>(bandCyclesY) * v);
         for (int x = 0; x < sizePx; ++x) {
-            const qreal streak = 0.65 * rowBase
-                               + 0.20 * hashFloat(uint32_t(x / 8), uint32_t(y), seed + 17u)
-                               + 0.15 * rowBand;
-            const int v = qBound(0, qRound(streak * 255.0), 255);
-            scan[x] = qRgba(v, v, v, 255);
+            const qreal u = static_cast<qreal>(x) * invSize;
+            const qreal microStreak = toroidalValueNoise(u, v, streakPeriodX, static_cast<uint32_t>(qMax(8, sizePx)), seed + 17u);
+            const qreal sample = 0.56 * rowBase + 0.30 * microStreak + 0.14 * rowBand;
+            const int g = neutralGray(sample, amplitude);
+            scan[x] = qRgba(g, g, g, 255);
         }
     }
     QPixmap pm = QPixmap::fromImage(img);
@@ -118,21 +188,30 @@ QPixmap TextureEngine::generateBrushedMetal(int sizePx, qreal dpr, bool darkSurf
 
 QPixmap TextureEngine::generateLinenWeave(int sizePx, qreal dpr, bool darkSurface)
 {
+    // Organic warp/weft with even integer cell count so sine cycles wrap with zero seam.
     QImage img(sizePx, sizePx, QImage::Format_ARGB32_Premultiplied);
-    const int pitch = qMax(4, qRound(6.0 * dpr));
+    const qreal desiredPitch = qMax(4.0, 6.0 * dpr);
+    int cells = qMax(4, qRound(static_cast<qreal>(sizePx) / desiredPitch));
+    if ((cells & 1) != 0) {
+        ++cells; // Ensure even number of alternating warp/weft crossings across tile seam
+    }
+    const qreal pitch = static_cast<qreal>(sizePx) / static_cast<qreal>(cells);
     const uint32_t seed = darkSurface ? 0x44A1B2u : 0x82E3C4u;
+    const qreal amplitude = darkSurface ? 28.0 : 24.0;
 
     for (int y = 0; y < sizePx; ++y) {
         auto *scan = reinterpret_cast<QRgb *>(img.scanLine(y));
-        const qreal wy = std::sin((2.0 * M_PI * y) / pitch);
+        const int cy = static_cast<int>(std::floor(static_cast<qreal>(y) / pitch)) % cells;
+        const qreal wy = std::sin(2.0 * M_PI * static_cast<qreal>(y) / pitch);
         for (int x = 0; x < sizePx; ++x) {
-            const qreal wx = std::sin((2.0 * M_PI * x) / pitch);
-            const bool warpOver = (((x / pitch) + (y / pitch)) & 1) == 0;
-            const qreal weave = warpOver ? (0.55 + 0.25 * wx + 0.10 * wy)
-                                         : (0.45 + 0.25 * wy + 0.10 * wx);
-            const qreal micro = (hashFloat(uint32_t(x), uint32_t(y), seed) - 0.5) * 0.12;
-            const int v = qBound(0, qRound((weave + micro) * 255.0), 255);
-            scan[x] = qRgba(v, v, v, 255);
+            const int cx = static_cast<int>(std::floor(static_cast<qreal>(x) / pitch)) % cells;
+            const qreal wx = std::sin(2.0 * M_PI * static_cast<qreal>(x) / pitch);
+            const bool warpOver = (((cx + cy) & 1) == 0);
+            const qreal weave = warpOver ? (0.14 + 0.50 * wx + 0.16 * wy)
+                                         : (-0.14 + 0.50 * wy + 0.16 * wx);
+            const qreal fiber = hashSigned(static_cast<uint32_t>(x), static_cast<uint32_t>(y), seed) * 0.22;
+            const int g = neutralGray(weave + fiber, amplitude);
+            scan[x] = qRgba(g, g, g, 255);
         }
     }
     QPixmap pm = QPixmap::fromImage(img);
@@ -142,21 +221,25 @@ QPixmap TextureEngine::generateLinenWeave(int sizePx, qreal dpr, bool darkSurfac
 
 QPixmap TextureEngine::generateMicroDot(int sizePx, qreal dpr, bool darkSurface)
 {
+    // Uniform integer-grid precision dot matrix with calm HIG-calibrated alpha.
     QPixmap pm(sizePx, sizePx);
     pm.setDevicePixelRatio(dpr);
     pm.fill(Qt::transparent);
 
     QPainter p(&pm);
     p.setRenderHint(QPainter::Antialiasing, true);
-    const qreal logical = sizePx / dpr;
-    const qreal step = 8.0;
-    const QColor dotColor = darkSurface ? QColor(255, 255, 255, 190) : QColor(0, 0, 0, 175);
+    const qreal logical = static_cast<qreal>(sizePx) / dpr;
+    const int count = qMax(4, qRound(logical / 8.0));
+    const qreal step = logical / static_cast<qreal>(count);
+    const QColor dotColor = darkSurface ? QColor(255, 255, 255, 115) : QColor(0, 0, 0, 90);
     p.setPen(Qt::NoPen);
     p.setBrush(dotColor);
 
-    for (qreal y = step * 0.5; y < logical; y += step) {
-        for (qreal x = step * 0.5; x < logical; x += step) {
-            p.drawEllipse(QPointF(x, y), 1.0, 1.0);
+    for (int row = 0; row < count; ++row) {
+        const qreal y = (static_cast<qreal>(row) + 0.5) * step;
+        for (int col = 0; col < count; ++col) {
+            const qreal x = (static_cast<qreal>(col) + 0.5) * step;
+            p.drawEllipse(QPointF(x, y), 0.85, 0.85);
         }
     }
     p.end();
@@ -165,18 +248,24 @@ QPixmap TextureEngine::generateMicroDot(int sizePx, qreal dpr, bool darkSurface)
 
 QPixmap TextureEngine::generateFrostedGlass(int sizePx, qreal dpr, bool darkSurface)
 {
+    // Liquid Glass / Acrylic frosted micro-noise: NO vertical gradient baked into the tile
+    // (the optical top-down sheen is painted once per widget surface in paintSurfaceTexture).
     QImage img(sizePx, sizePx, QImage::Format_ARGB32_Premultiplied);
     const uint32_t seed = darkSurface ? 0xC0FFEEu : 0xBEEF42u;
+    const uint32_t midPeriod = static_cast<uint32_t>(qMax(8, sizePx / 4));
+    const qreal amplitude = darkSurface ? 26.0 : 22.0;
+    const qreal invSize = 1.0 / static_cast<qreal>(qMax(1, sizePx));
 
     for (int y = 0; y < sizePx; ++y) {
         auto *scan = reinterpret_cast<QRgb *>(img.scanLine(y));
-        const qreal verticalSheen = 1.0 - (static_cast<qreal>(y) / qMax(1, sizePx)) * 0.35;
+        const qreal v = static_cast<qreal>(y) * invSize;
         for (int x = 0; x < sizePx; ++x) {
-            const qreal frost = 0.65 * hashFloat(uint32_t(x), uint32_t(y), seed)
-                              + 0.35 * hashFloat(uint32_t(x / 2), uint32_t(y / 2), seed ^ 0x13579Bu);
-            const qreal val = qBound(0.0, 0.35 + 0.45 * frost + 0.20 * verticalSheen, 1.0);
-            const int v = qRound(val * 255.0);
-            scan[x] = qRgba(v, v, v, 210);
+            const qreal u = static_cast<qreal>(x) * invSize;
+            const qreal fine = hashSigned(static_cast<uint32_t>(x), static_cast<uint32_t>(y), seed);
+            const qreal frost = toroidalValueNoise(u, v, midPeriod, midPeriod, seed ^ 0x13579Bu);
+            const qreal sample = fine * 0.62 + frost * 0.38;
+            const int g = neutralGray(sample, amplitude);
+            scan[x] = qRgba(g, g, g, 255);
         }
     }
     QPixmap pm = QPixmap::fromImage(img);
@@ -290,7 +379,7 @@ QPixmap TextureEngine::textureTileForProfile(const TextureProfile &profile,
                                 ? QString::number(palette->color(QPalette::Active, QPalette::Highlight).rgb(), 16)
                                 : QString();
 
-    const QString key = QStringLiteral("tqt2_tex_%1_%2_%3_%4_%5_%6")
+    const QString key = QStringLiteral("kute_tex_008_%1_%2_%3_%4_%5_%6")
                             .arg(static_cast<int>(profile.type))
                             .arg(scaleBucket)
                             .arg(dprBucket)
@@ -355,7 +444,7 @@ void TextureEngine::paintSurfaceTexture(QPainter *painter,
                                         const QWidget *widget,
                                         const QPalette *palette) const
 {
-    if (!painter || rect.isEmpty()) {
+    if (!painter || rect.isEmpty() || m_highContrast) {
         return;
     }
     if ((m_settings.surfaceMask & surfaceFlag) == 0) {
@@ -374,6 +463,14 @@ void TextureEngine::paintSurfaceTexture(QPainter *painter,
         return;
     }
 
+    // Calibrate effective opacity by surface deference and Light/Dark perceptual contrast.
+    const qreal deference = surfaceDeferenceFactor(surfaceFlag);
+    const qreal luminanceBalance = darkSurface ? 1.0 : 0.82;
+    const qreal effectiveOpacity = qBound(0.0, profile.opacity * opacityMultiplier * deference * luminanceBalance, 1.0);
+    if (effectiveOpacity <= 0.001) {
+        return;
+    }
+
     painter->save();
     if (!clipPath.isEmpty()) {
         painter->setClipPath(clipPath, Qt::IntersectClip);
@@ -386,7 +483,7 @@ void TextureEngine::paintSurfaceTexture(QPainter *painter,
                               : toCompositionMode(profile.blend);
 
     painter->setCompositionMode(compMode);
-    painter->setOpacity(qBound(0.0, profile.opacity * opacityMultiplier, 1.0));
+    painter->setOpacity(effectiveOpacity);
 
     if (profile.tiling == TextureTiling::Stretch) {
         painter->setRenderHint(QPainter::SmoothPixmapTransform, true);
@@ -420,6 +517,21 @@ void TextureEngine::paintSurfaceTexture(QPainter *painter,
         Q_UNUSED(widget)
 #endif
         painter->drawTiledPixmap(rect, tile, origin);
+    }
+
+    // Single non-tiled optical light sheen for FrostedGlass on elevated transient surfaces
+    // (Apple Liquid Glass / Fluent Acrylic recipe — eliminates tiled horizontal stripe seams).
+    if (profile.type == TextureType::FrostedGlass
+        && (surfaceFlag == SurfaceMenus || surfaceFlag == SurfaceToolbars)
+        && rect.height() >= 16.0) {
+        painter->setCompositionMode(QPainter::CompositionMode_SourceOver);
+        painter->setOpacity(1.0);
+        QLinearGradient sheen(rect.topLeft(), rect.bottomLeft());
+        const int topAlpha = darkSurface ? 18 : 26;
+        sheen.setColorAt(0.0, QColor(255, 255, 255, topAlpha));
+        sheen.setColorAt(0.42, QColor(255, 255, 255, 0));
+        sheen.setColorAt(1.0, QColor(0, 0, 0, darkSurface ? 16 : 8));
+        painter->fillRect(rect, sheen);
     }
 
     painter->restore();

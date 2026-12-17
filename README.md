@@ -1,4 +1,4 @@
-# Kute 0.0.7.2
+# Kute 0.0.8
 
 A modern, lightweight, **texture-capable alternative to `qt6ct` + Qt's `Fusion` style**, built from scratch for **Qt 6 (6.4–6.12+)**, **Wayland compositors** (`niri`, KWin 6.7+, COSMIC, Mutter, `scroll`), and deep **KDE Plasma 6.7+ / KF6** integration unifying the **Apple HIG** and **KDE HIG**.
 
@@ -33,6 +33,11 @@ A modern, lightweight, **texture-capable alternative to `qt6ct` + Qt's `Fusion` 
    - Added `KuteStyle::subElementRect()` (`SE_LineEditContents`, `SE_PushButtonContents`, `SE_CheckBoxContents`, `SE_RadioButtonContents`, `SE_TabWidgetTabContents`) and removed pressed button label jitter (`PM_ButtonShiftHorizontal`/`Vertical = 0`).
    - Added **Serif Font** picker in `kute-config` (`[Fonts] serif`) wired via `QFont::insertSubstitution("serif", ...)` for Qt/QML/document views.
    - Added **Fontconfig & Hinting controls** (`antialiasing`, `hinting`, `subpixel_rgb`, `dpi`, `sync_fontconfig`) in `kute-config` writing `~/.config/fontconfig/conf.d/99-kute.conf` and applying `QFont::HintingPreference` / antialiasing live in `KutePlatformTheme`.
+
+8. **Kute 0.0.8 HIG-Grounded Procedural Texture Overhaul**
+   - Rebuilt all 5 procedural generators (`PaperGrain`, `BrushedMetal`, `LinenWeave`, `MicroDot`, `FrostedGlass`) around **seamless toroidal/periodic noise** centered at mid-gray (`128`) so `SoftLight`/`Overlay` never shifts surface luminance or breaks WCAG contrast.
+   - Fixed the `FrostedGlass` tiled horizontal-stripe seam by removing the baked per-tile gradient and rendering a **single non-tiled optical sheen pass** once per `SurfaceMenus`/`SurfaceToolbars` widget (Apple Liquid Glass / Fluent Acrylic recipe).
+   - Added **High Contrast flattening** (`TextureEngine::setHighContrast()`) and **per-surface deference attenuation** (`SurfaceInputs` `0.45`, `SurfaceWindow`/`SurfaceMenus` `0.85`, `SurfaceToolbars` `0.90`, `SurfaceControls` `1.00`, Light surfaces `0.82` perceptual balance).
 
 ## Quick Build & Install
 
