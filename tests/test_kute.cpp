@@ -205,7 +205,7 @@ QPixmap renderShowcase(const QString &schemePath, const QString &titleText)
     lay->addWidget(tabs);
 
     auto *statusBar = new QStatusBar(&win);
-    statusBar->showMessage(QStringLiteral("Ready — Kute 0.0.8.1 (Menu, Tab & Content Separation)"));
+    statusBar->showMessage(QStringLiteral("Ready — Kute 0.0.9 (1080p IPS Low-Brightness Calibrated)"));
     lay->addWidget(statusBar);
 
     win.show();
@@ -341,9 +341,12 @@ private slots:
             QVERIFY(contrastRatio(fg, view) >= 7.0);
             QVERIFY(contrastRatio(fg, btn) >= 7.0);
             QVERIFY(contrastRatio(hlFg, hl) >= 4.5);
-            QVERIFY(contrastRatio(d.positive, win) >= 4.5);
-            QVERIFY(contrastRatio(d.neutral, win) >= 4.5);
-            QVERIFY(contrastRatio(d.negative, win) >= 4.5);
+            QVERIFY(contrastRatio(d.positive, win) >= 5.5);
+            QVERIFY(contrastRatio(d.neutral, win) >= 5.5);
+            QVERIFY(contrastRatio(d.negative, win) >= 5.5);
+            QVERIFY(contrastRatio(d.positive, btn) >= 4.5);
+            QVERIFY(contrastRatio(d.neutral, btn) >= 4.5);
+            QVERIFY(contrastRatio(d.negative, btn) >= 4.5);
         };
 
         verifyScheme(*darkPal, darkDeco);
@@ -830,7 +833,7 @@ private slots:
     {
         const QPixmap darkShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors"),
-            QStringLiteral("Kute 0.0.8.1 — Kute Dark (Menu & Tab Separation)")
+            QStringLiteral("Kute 0.0.9 — Kute Dark (1080p IPS Low-Brightness)")
         );
         QVERIFY(!darkShot.isNull());
         const QString darkOut = qEnvironmentVariable("KUTE_PREVIEW_DARK_OUT");
@@ -840,7 +843,7 @@ private slots:
 
         const QPixmap lightShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteLight.colors"),
-            QStringLiteral("Kute 0.0.8.1 — Kute Light (Menu & Tab Separation)")
+            QStringLiteral("Kute 0.0.9 — Kute Light (1080p IPS Low-Brightness)")
         );
         QVERIFY(!lightShot.isNull());
         const QString lightOut = qEnvironmentVariable("KUTE_PREVIEW_LIGHT_OUT");

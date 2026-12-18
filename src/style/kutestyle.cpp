@@ -208,7 +208,7 @@ void KuteStyle::paintTopInnerHighlight(QPainter *painter, const QRectF &rect, co
     painter->save();
     painter->setClipPath(clip, Qt::IntersectClip);
     const qreal y = rect.top() + 1.0;
-    painter->setPen(QPen(QColor(255, 255, 255, 18), TextureEngine::snappedHairlineWidth(painter, 1.0)));
+    painter->setPen(QPen(QColor(255, 255, 255, 22), TextureEngine::snappedHairlineWidth(painter, 1.0)));
     painter->drawLine(QPointF(rect.left() + 2.0, y), QPointF(rect.right() - 2.0, y));
     painter->restore();
 }

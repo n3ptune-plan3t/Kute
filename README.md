@@ -1,4 +1,4 @@
-# Kute 0.0.8.1
+# Kute 0.0.9
 
 A modern, lightweight, **texture-capable alternative to `qt6ct` + Qt's `Fusion` style**, built from scratch for **Qt 6 (6.4–6.12+)**, **Wayland compositors** (`niri`, KWin 6.7+, COSMIC, Mutter, `scroll`), and deep **KDE Plasma 6.7+ / KF6** integration unifying the **Apple HIG** and **KDE HIG**.
 
@@ -38,6 +38,11 @@ A modern, lightweight, **texture-capable alternative to `qt6ct` + Qt's `Fusion` 
    - Rebuilt all 5 procedural generators (`PaperGrain`, `BrushedMetal`, `LinenWeave`, `MicroDot`, `FrostedGlass`) around **seamless toroidal/periodic noise** centered at mid-gray (`128`) so `SoftLight`/`Overlay` never shifts surface luminance or breaks WCAG contrast.
    - Fixed the `FrostedGlass` tiled horizontal-stripe seam by removing the baked per-tile gradient and rendering a **single non-tiled optical sheen pass** once per `SurfaceMenus`/`SurfaceToolbars` widget (Apple Liquid Glass / Fluent Acrylic recipe).
    - Added **High Contrast flattening** (`TextureEngine::setHighContrast()`) and **per-surface deference attenuation** (`SurfaceInputs` `0.45`, `SurfaceWindow`/`SurfaceMenus` `0.85`, `SurfaceToolbars` `0.90`, `SurfaceControls` `1.00`, Light surfaces `0.82` perceptual balance).
+
+9. **Kute 0.0.9 — 1080p Laptop IPS & Low-Brightness Color Calibration**
+   - Lifted `KuteDark.colors` shadow floor above the IPS black-crush/glow zone (`View` `rgb(30,34,40)` `L*≈13.1`, `Window` `rgb(38,43,51)` `L*≈17.4`, `Header` `rgb(45,51,60)` `L*≈21.0`, `Button` `rgb(53,59,70)` `L*≈24.7`) and widened `KuteLight.colors` alabaster separation (`ΔL*(Window, Header) ≥ 3.17`, `ΔL*(View, Window) ≥ 3.66`) so panels stay distinct at 15–30% brightness.
+   - Calibrated every semantic foreground (`Inactive`, `Link`, `Positive`, `Neutral`, `Negative`, `Visited`) to `≥ 5.8:1` on `Window`, `≥ 6.4:1` on `View`, and `≥ 4.6:1` on elevated `Button` surfaces with desaturated rose/slate tones to curb red-on-dark halation.
+   - Raised `frameContrast` (`0.22` Dark, `0.21` Light) and softened dark-mode inner top rim (`alpha 22`) for crisp low-brightness edge readability.
 
 ## Quick Build & Install
 
