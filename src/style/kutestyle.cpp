@@ -300,7 +300,7 @@ void KuteStyle::polish(QWidget *widget)
     bool wantBlur = false;
     int blurRadius = m_texture.settings().cornerRadius;
     if (m_texture.settings().blurBehindMenus && m_texture.settings().menuOpacity < 0.995) {
-        if (qobject_cast<QMenu *>(widget) || widget->inherits("QTipLabel")) {
+        if (qobject_cast<QMenu *>(widget) || widget->inherits("QTipLabel") || widget->inherits("QComboBoxPrivateContainer")) {
             widget->setAttribute(Qt::WA_TranslucentBackground, true);
             wantBlur = true;
         }
@@ -829,6 +829,37 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         return;
     }
 
+    case PE_FrameTabBarBase: {
+        const auto *tbb = qstyleoption_cast<const QStyleOptionTabBarBase *>(option);
+        if (!tbb) {
+            return;
+        }
+        const QRectF r(tbb->rect);
+        painter->save();
+        QColor sep = borderColor(pal, 0.0, 0.0, enabled);
+        sep.setAlphaF(0.68);
+        painter->setPen(QPen(sep, penW));
+        switch (tbb->shape) {
+        case QTabBar::RoundedSouth:
+        case QTabBar::TriangularSouth:
+            painter->drawLine(QPointF(r.left(), r.top() + 0.5), QPointF(r.right(), r.top() + 0.5));
+            break;
+        case QTabBar::RoundedWest:
+        case QTabBar::TriangularWest:
+            painter->drawLine(QPointF(r.right() - 0.5, r.top()), QPointF(r.right() - 0.5, r.bottom()));
+            break;
+        case QTabBar::RoundedEast:
+        case QTabBar::TriangularEast:
+            painter->drawLine(QPointF(r.left() + 0.5, r.top()), QPointF(r.left() + 0.5, r.bottom()));
+            break;
+        default:
+            painter->drawLine(QPointF(r.left(), r.bottom() - 0.5), QPointF(r.right(), r.bottom() - 0.5));
+            break;
+        }
+        painter->restore();
+        return;
+    }
+
     case PE_FrameFocusRect: {
         const QRectF r = TextureEngine::snappedRect(QRectF(option->rect).adjusted(1.0, 1.0, -1.0, -1.0), painter);
         painter->save();
@@ -1074,6 +1105,22 @@ void KuteStyle::drawControl(ControlElement element,
             const qreal edgeX = (option->direction == Qt::RightToLeft) ? r.left() : r.right();
             painter->drawLine(QPointF(edgeX, r.top() + 4.0), QPointF(edgeX, r.bottom() - 4.0));
         }
+        painter->restore();
+        return;
+    }
+
+    case CE_RubberBand: {
+        const QRectF r = TextureEngine::snappedRect(QRectF(option->rect), painter);
+        QColor stroke = accentColor(pal);
+        QColor fill = stroke;
+        fill.setAlpha(46);
+        stroke.setAlpha(185);
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing, true);
+        painter->fillRect(r, fill);
+        painter->setPen(QPen(stroke, penW));
+        painter->setBrush(Qt::NoBrush);
+        painter->drawRect(r);
         painter->restore();
         return;
     }
@@ -1806,6 +1853,10 @@ int KuteStyle::styleHint(StyleHint hint,
         return 1;
     case SH_Menu_SubMenuPopupDelay:
         return 96;
+    case SH_Menu_MouseTracking:
+        return 1;
+    case SH_ToolTip_WakeUpDelay:
+        return 420;
     case SH_Widget_Animation_Duration:
         return m_reducedMotion ? 0 : m_texture.settings().animationDurationMs;
     case SH_FocusFrame_AboveWidget:

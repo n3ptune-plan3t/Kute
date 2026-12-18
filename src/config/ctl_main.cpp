@@ -58,6 +58,14 @@ static int runDoctor(QTextStream &out)
         out << "[WARN] QT_QPA_PLATFORMTHEME=" << platformTheme << " (expected: kute)\n";
     }
 
+    // 1b. QT_QUICK_CONTROLS_STYLE check
+    const QString qcStyle = qEnvironmentVariable("QT_QUICK_CONTROLS_STYLE");
+    if (qcStyle.isEmpty()) {
+        out << "[INFO] QT_QUICK_CONTROLS_STYLE is unset (QML apps use Kute default or system style)\n";
+    } else {
+        out << "[OK]   QT_QUICK_CONTROLS_STYLE=" << qcStyle << "\n";
+    }
+
     // 2. Qt6 compiled vs runtime ABI
     const QString compiledQt = QStringLiteral(QT_VERSION_STR);
     const QString runtimeQt = QString::fromLatin1(qVersion());

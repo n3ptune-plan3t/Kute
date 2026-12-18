@@ -205,7 +205,7 @@ QPixmap renderShowcase(const QString &schemePath, const QString &titleText)
     lay->addWidget(tabs);
 
     auto *statusBar = new QStatusBar(&win);
-    statusBar->showMessage(QStringLiteral("Ready — Kute 0.0.9 (1080p IPS Low-Brightness Calibrated)"));
+    statusBar->showMessage(QStringLiteral("Ready — Kute 0.0.9.1 (Tab/Combo/RubberBand & OsakaJade IPS)"));
     lay->addWidget(statusBar);
 
     win.show();
@@ -351,6 +351,10 @@ private slots:
 
         verifyScheme(*darkPal, darkDeco);
         verifyScheme(*lightPal, lightDeco);
+        KdeDecorationColors jadeDeco;
+        const auto jadePal = KdeColorScheme::loadPalette(QStringLiteral(KUTE_SOURCE_DIR "/data/colors/OsakaJade.colors"), &jadeDeco);
+        QVERIFY(jadePal.has_value());
+        verifyScheme(*jadePal, jadeDeco);
     }
 
     void testKdeColorSchemeParserAndGenerator()
@@ -363,9 +367,9 @@ private slots:
         const auto pal = KdeColorScheme::loadPalette(jadePath, &deco);
         QVERIFY(pal.has_value());
         QVERIFY(KdeColorScheme::isDarkPalette(*pal));
-        QCOMPARE(pal->color(QPalette::Active, QPalette::Window), QColor(17, 28, 24));
-        QCOMPARE(pal->color(QPalette::Active, QPalette::Highlight), QColor(62, 126, 95));
-        QCOMPARE(deco.focus, QColor(84, 158, 122));
+        QCOMPARE(pal->color(QPalette::Active, QPalette::Window), QColor(30, 44, 38));
+        QCOMPARE(pal->color(QPalette::Active, QPalette::Highlight), QColor(54, 112, 84));
+        QCOMPARE(deco.focus, QColor(92, 168, 132));
 
         QVERIFY(pal->color(QPalette::Disabled, QPalette::WindowText)
                 != pal->color(QPalette::Active, QPalette::WindowText));
@@ -760,6 +764,9 @@ private slots:
         QCOMPARE(style->pixelMetric(QStyle::PM_MenuBarPanelWidth), 1);
         QCOMPARE(style->pixelMetric(QStyle::PM_TabBarBaseOverlap), 0);
         QVERIFY(style->pixelMetric(QStyle::PM_TabBarBaseHeight) >= 2);
+        // Regression test for 0.0.9.1: keyboard menu tracking & tooltip delay
+        QCOMPARE(style->styleHint(QStyle::SH_Menu_MouseTracking), 1);
+        QCOMPARE(style->styleHint(QStyle::SH_ToolTip_WakeUpDelay), 420);
     }
 
     void testSeamlessCenteredTexturesAndHighContrast()
@@ -833,7 +840,7 @@ private slots:
     {
         const QPixmap darkShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors"),
-            QStringLiteral("Kute 0.0.9 — Kute Dark (1080p IPS Low-Brightness)")
+            QStringLiteral("Kute 0.0.9.1 — Kute Dark (Full Style & IPS Polish)")
         );
         QVERIFY(!darkShot.isNull());
         const QString darkOut = qEnvironmentVariable("KUTE_PREVIEW_DARK_OUT");
@@ -843,7 +850,7 @@ private slots:
 
         const QPixmap lightShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteLight.colors"),
-            QStringLiteral("Kute 0.0.9 — Kute Light (1080p IPS Low-Brightness)")
+            QStringLiteral("Kute 0.0.9.1 — Kute Light (Full Style & IPS Polish)")
         );
         QVERIFY(!lightShot.isNull());
         const QString lightOut = qEnvironmentVariable("KUTE_PREVIEW_LIGHT_OUT");
