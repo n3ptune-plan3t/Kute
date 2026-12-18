@@ -572,6 +572,20 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         return;
     }
 
+    case PE_PanelMenuBar: {
+        const QRectF r(option->rect);
+        const QColor bg = pal.color(QPalette::Window);
+        painter->save();
+        painter->fillRect(r, bg);
+        m_texture.paintSurfaceTexture(painter, r, SurfaceToolbars, bg, QPainterPath(), 1.0, widget, &pal);
+        QColor sep = borderColor(pal, 0.0, 0.0, enabled);
+        sep.setAlphaF(0.72);
+        painter->setPen(QPen(sep, penW));
+        painter->drawLine(QPointF(r.left(), r.bottom() - 0.5), QPointF(r.right(), r.bottom() - 0.5));
+        painter->restore();
+        return;
+    }
+
     case PE_PanelToolBar: {
         const QRectF r(option->rect);
         const QColor bg = pal.color(QPalette::Window);
@@ -900,7 +914,7 @@ void KuteStyle::drawControl(ControlElement element,
         if (!tab) break;
         const bool selected = tab->state & State_Selected;
         const bool hovered = tab->state & State_MouseOver;
-        const QRectF r = TextureEngine::snappedRect(QRectF(tab->rect).adjusted(1.0, 2.0, -1.0, -1.0), painter);
+        const QRectF r = TextureEngine::snappedRect(QRectF(tab->rect).adjusted(1.0, 2.0, -1.0, -2.0), painter);
         const qreal tabRadius = scaledRadius(radius, 1.0);
         const QPainterPath path = roundedRectPath(r, tabRadius);
 
@@ -1067,8 +1081,14 @@ void KuteStyle::drawControl(ControlElement element,
     case CE_MenuBarEmptyArea: {
         const QRectF r(option->rect);
         const QColor bg = pal.color(QPalette::Window);
+        painter->save();
         painter->fillRect(r, bg);
         m_texture.paintSurfaceTexture(painter, r, SurfaceToolbars, bg, QPainterPath(), 1.0, widget, &pal);
+        QColor sep = borderColor(pal, 0.0, 0.0, option->state & State_Enabled);
+        sep.setAlphaF(0.72);
+        painter->setPen(QPen(sep, penW));
+        painter->drawLine(QPointF(r.left(), r.bottom() - 0.5), QPointF(r.right(), r.bottom() - 0.5));
+        painter->restore();
         return;
     }
 
@@ -1656,8 +1676,9 @@ int KuteStyle::pixelMetric(PixelMetric metric, const QStyleOption *option, const
     case PM_ToolBarHandleExtent:
         return compact ? 8 : (comfy ? 12 : 10);
     case PM_MenuHMargin:
-    case PM_MenuVMargin:
         return comfy ? 6 : 4;
+    case PM_MenuVMargin:
+        return compact ? 4 : (comfy ? 8 : 6);
     case PM_MenuPanelWidth:
         return 4;
     case PM_MenuButtonIndicator:
@@ -1667,12 +1688,13 @@ int KuteStyle::pixelMetric(PixelMetric metric, const QStyleOption *option, const
     case PM_MdiSubWindowFrameWidth:
         return 4;
     case PM_MenuBarHMargin:
-    case PM_MenuBarVMargin:
         return comfy ? 6 : 4;
+    case PM_MenuBarVMargin:
+        return compact ? 4 : (comfy ? 6 : 5);
     case PM_MenuBarItemSpacing:
         return compact ? 2 : (comfy ? 6 : 4);
     case PM_MenuBarPanelWidth:
-        return 0;
+        return 1;
     case PM_CheckBoxLabelSpacing:
     case PM_RadioButtonLabelSpacing:
         return compact ? 6 : (comfy ? 10 : 8);
@@ -1685,6 +1707,8 @@ int KuteStyle::pixelMetric(PixelMetric metric, const QStyleOption *option, const
     case PM_TabBarTabHSpace:
         return compact ? 14 : (comfy ? 24 : 20);
     case PM_TabBarBaseHeight:
+        return compact ? 2 : (comfy ? 4 : 3);
+    case PM_TabBarBaseOverlap:
         return 0;
     case PM_TabCloseIndicatorWidth:
     case PM_TabCloseIndicatorHeight:
@@ -1873,6 +1897,15 @@ QRect KuteStyle::subElementRect(SubElement element,
         }
         return r;
     }
+    case SE_TabWidgetTabContents: {
+        // Inset relative to QProxyStyle's native rect (preserving 4-orientation tab bar clearance)
+        // so content and scrollbars never press directly against the tab pane border.
+        const int pad = compact ? 4 : (comfy ? 8 : 6);
+        if (r.width() > pad * 2 + 8 && r.height() > pad * 2 + 8) {
+            r.adjust(pad, pad, -pad, -pad);
+        }
+        return r;
+    }
     case SE_CheckBoxContents:
     case SE_RadioButtonContents:
         if (r.width() < 0) {
@@ -1880,9 +1913,8 @@ QRect KuteStyle::subElementRect(SubElement element,
         }
         return r;
     default:
-        // Delegate SE_TabWidgetTabContents, SE_PushButtonContents, and all remaining elements
-        // to QProxyStyle so every Qt app (4 tab orientations, narrow icon buttons, RTL, custom
-        // widgets) uses exact native Qt metrics.
+        // Delegate SE_PushButtonContents and all remaining elements to QProxyStyle so every
+        // Qt app (narrow icon buttons, RTL, custom widgets) uses exact native Qt metrics.
         return r;
     }
 }

@@ -1,4 +1,4 @@
-# Kute 0.0.8
+# Kute 0.0.8.1
 
 A modern, lightweight, **texture-capable alternative to `qt6ct` + Qt's `Fusion` style**, built from scratch for **Qt 6 (6.4–6.12+)**, **Wayland compositors** (`niri`, KWin 6.7+, COSMIC, Mutter, `scroll`), and deep **KDE Plasma 6.7+ / KF6** integration unifying the **Apple HIG** and **KDE HIG**.
 

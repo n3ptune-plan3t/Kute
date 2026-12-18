@@ -205,7 +205,7 @@ QPixmap renderShowcase(const QString &schemePath, const QString &titleText)
     lay->addWidget(tabs);
 
     auto *statusBar = new QStatusBar(&win);
-    statusBar->showMessage(QStringLiteral("Ready — Kute 0.0.8 (HIG Seamless Textures & Optical Sheen)"));
+    statusBar->showMessage(QStringLiteral("Ready — Kute 0.0.8.1 (Menu, Tab & Content Separation)"));
     lay->addWidget(statusBar);
 
     win.show();
@@ -670,7 +670,7 @@ private slots:
         QCOMPARE(style->pixelMetric(QStyle::PM_CheckBoxLabelSpacing), 8);
         QCOMPARE(style->pixelMetric(QStyle::PM_DialogButtonsButtonWidth), 84);
         QCOMPARE(style->pixelMetric(QStyle::PM_SplitterWidth), 6);
-        QCOMPARE(style->pixelMetric(QStyle::PM_TabBarBaseHeight), 0);
+        QVERIFY(style->pixelMetric(QStyle::PM_TabBarBaseHeight) >= 2);
 
         // Proximity grouping: companion/label tight < sibling normal < container wide
         const int tightV = style->layoutSpacing(QSizePolicy::Label, QSizePolicy::LineEdit, Qt::Vertical);
@@ -752,6 +752,11 @@ private slots:
         QVERIFY(style->subElementRect(QStyle::SE_TabWidgetTabContents, &twOpt, &tw).left() >= twOpt.tabBarSize.width() - 2);
         twOpt.shape = QTabBar::RoundedEast;
         QVERIFY(style->subElementRect(QStyle::SE_TabWidgetTabContents, &twOpt, &tw).right() <= twOpt.rect.right() - twOpt.tabBarSize.width() + 2);
+
+        // Regression test for 0.0.8.1: menu bar & tab bar bottom separation metrics
+        QCOMPARE(style->pixelMetric(QStyle::PM_MenuBarPanelWidth), 1);
+        QCOMPARE(style->pixelMetric(QStyle::PM_TabBarBaseOverlap), 0);
+        QVERIFY(style->pixelMetric(QStyle::PM_TabBarBaseHeight) >= 2);
     }
 
     void testSeamlessCenteredTexturesAndHighContrast()
@@ -825,7 +830,7 @@ private slots:
     {
         const QPixmap darkShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors"),
-            QStringLiteral("Kute 0.0.8 — Kute Dark (HIG Seamless Textures)")
+            QStringLiteral("Kute 0.0.8.1 — Kute Dark (Menu & Tab Separation)")
         );
         QVERIFY(!darkShot.isNull());
         const QString darkOut = qEnvironmentVariable("KUTE_PREVIEW_DARK_OUT");
@@ -835,7 +840,7 @@ private slots:
 
         const QPixmap lightShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteLight.colors"),
-            QStringLiteral("Kute 0.0.8 — Kute Light (HIG Seamless Textures)")
+            QStringLiteral("Kute 0.0.8.1 — Kute Light (Menu & Tab Separation)")
         );
         QVERIFY(!lightShot.isNull());
         const QString lightOut = qEnvironmentVariable("KUTE_PREVIEW_LIGHT_OUT");
