@@ -1126,11 +1126,11 @@ void KuteStyle::drawControl(ControlElement element,
     }
 
     case CE_MenuBarEmptyArea: {
+        // PE_PanelMenuBar already paints the uniform background, texture, and optical sheen
+        // across the full menu bar; avoid re-painting a second pass over empty area to prevent
+        // visible rectangular seams behind individual menu items.
         const QRectF r(option->rect);
-        const QColor bg = pal.color(QPalette::Window);
         painter->save();
-        painter->fillRect(r, bg);
-        m_texture.paintSurfaceTexture(painter, r, SurfaceToolbars, bg, QPainterPath(), 1.0, widget, &pal);
         QColor sep = borderColor(pal, 0.0, 0.0, option->state & State_Enabled);
         sep.setAlphaF(0.72);
         painter->setPen(QPen(sep, penW));
@@ -1735,11 +1735,11 @@ int KuteStyle::pixelMetric(PixelMetric metric, const QStyleOption *option, const
     case PM_MdiSubWindowFrameWidth:
         return 4;
     case PM_MenuBarHMargin:
-        return comfy ? 6 : 4;
+        return compact ? 3 : (comfy ? 5 : 4);
     case PM_MenuBarVMargin:
-        return compact ? 4 : (comfy ? 6 : 5);
+        return compact ? 2 : (comfy ? 4 : 3);
     case PM_MenuBarItemSpacing:
-        return compact ? 2 : (comfy ? 6 : 4);
+        return compact ? 1 : (comfy ? 3 : 2);
     case PM_MenuBarPanelWidth:
         return 1;
     case PM_CheckBoxLabelSpacing:
@@ -1750,9 +1750,9 @@ int KuteStyle::pixelMetric(PixelMetric metric, const QStyleOption *option, const
     case PM_HeaderGripMargin:
         return comfy ? 6 : 4;
     case PM_TabBarTabVSpace:
-        return compact ? 8 : (comfy ? 14 : 10);
+        return compact ? 6 : (comfy ? 10 : 8);
     case PM_TabBarTabHSpace:
-        return compact ? 14 : (comfy ? 24 : 20);
+        return compact ? 12 : (comfy ? 20 : 16);
     case PM_TabBarBaseHeight:
         return compact ? 2 : (comfy ? 4 : 3);
     case PM_TabBarBaseOverlap:
@@ -1880,7 +1880,7 @@ QSize KuteStyle::sizeFromContents(ContentsType type,
     const bool comfy = (m_displayDensity == DisplayDensity::Comfortable);
     const int minCtrlH = compact ? 28 : (comfy ? 36 : 32);
     const int minBtnW = compact ? 72 : (comfy ? 92 : 84);
-    const int minMenuH = compact ? 26 : (comfy ? 34 : 30);
+    const int minMenuH = compact ? 24 : (comfy ? 30 : 27);
 
     QSize sz = QProxyStyle::sizeFromContents(type, option, size, widget);
     if (type == CT_PushButton) {
@@ -1897,7 +1897,9 @@ QSize KuteStyle::sizeFromContents(ContentsType type,
                 }
                 sz.setWidth(qMax(w, minCtrlH));
             } else {
-                sz.setWidth(sz.width() + 16);
+                // Ensure consistent padding without double-adding on top of QProxyStyle's button margin
+                const int bPad = compact ? 10 : (comfy ? 14 : 12);
+                sz.setWidth(qMax(sz.width(), size.width() + bPad * 2));
                 if (!(btn->features & QStyleOptionButton::Flat)) {
                     sz.setWidth(qMax(sz.width(), minBtnW));
                 }
@@ -1909,14 +1911,16 @@ QSize KuteStyle::sizeFromContents(ContentsType type,
     } else if (type == CT_MenuItem) {
         if (const auto *mi = qstyleoption_cast<const QStyleOptionMenuItem *>(option)) {
             if (mi->menuItemType != QStyleOptionMenuItem::Separator) {
-                sz.setWidth(sz.width() + 16);
+                sz.setWidth(sz.width() + 8);
                 sz.setHeight(qMax(sz.height(), minMenuH));
             }
         }
     } else if (type == CT_MenuBarItem) {
-        const int hPad = compact ? 10 : (comfy ? 14 : 12);
-        sz.setWidth(sz.width() + hPad * 2);
-        sz.setHeight(qMax(sz.height(), compact ? 26 : (comfy ? 34 : 30)));
+        // Compute from raw content size so we never double-add QProxyStyle's built-in padding
+        const int hPad = compact ? 8 : (comfy ? 11 : 9);
+        const int vPad = compact ? 3 : (comfy ? 5 : 4);
+        sz.setWidth(size.width() + hPad * 2);
+        sz.setHeight(qMax(size.height() + vPad * 2, compact ? 24 : (comfy ? 28 : 26)));
     } else if (type == CT_HeaderSection) {
         sz.setHeight(qMax(sz.height(), minMenuH));
     } else if (type == CT_ItemViewItem) {

@@ -205,7 +205,7 @@ QPixmap renderShowcase(const QString &schemePath, const QString &titleText)
     lay->addWidget(tabs);
 
     auto *statusBar = new QStatusBar(&win);
-    statusBar->showMessage(QStringLiteral("Ready — Kute 0.0.9.3 (Replaces ~/.config/fontconfig/fonts.conf)"));
+    statusBar->showMessage(QStringLiteral("Ready — Kute 0.0.10 (Unified Menu, Tab & Button Sizing)"));
     lay->addWidget(statusBar);
 
     win.show();
@@ -873,7 +873,7 @@ private slots:
     {
         const QPixmap darkShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors"),
-            QStringLiteral("Kute 0.0.9.3 — Kute Dark (Replaces fonts.conf)")
+            QStringLiteral("Kute 0.0.10 — Kute Dark (Unified Compact Bar Rhythm)")
         );
         QVERIFY(!darkShot.isNull());
         const QString darkOut = qEnvironmentVariable("KUTE_PREVIEW_DARK_OUT");
@@ -883,7 +883,7 @@ private slots:
 
         const QPixmap lightShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteLight.colors"),
-            QStringLiteral("Kute 0.0.9.3 — Kute Light (Replaces fonts.conf)")
+            QStringLiteral("Kute 0.0.10 — Kute Light (Unified Compact Bar Rhythm)")
         );
         QVERIFY(!lightShot.isNull());
         const QString lightOut = qEnvironmentVariable("KUTE_PREVIEW_LIGHT_OUT");

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 project(kute
-    VERSION 0.0.9.3
+    VERSION 0.0.10
     DESCRIPTION "Modern texture-capable Qt6 Fusion alternative, Wayland blur/CSD engine, and KDE-integrated platform theme"
     LANGUAGES C CXX
 )
