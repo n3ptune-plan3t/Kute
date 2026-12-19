@@ -205,7 +205,7 @@ QPixmap renderShowcase(const QString &schemePath, const QString &titleText)
     lay->addWidget(tabs);
 
     auto *statusBar = new QStatusBar(&win);
-    statusBar->showMessage(QStringLiteral("Ready — Kute 0.0.9.1 (Tab/Combo/RubberBand & OsakaJade IPS)"));
+    statusBar->showMessage(QStringLiteral("Ready — Kute 0.0.9.2 (Fontconfig Aliases & Live Qt Font Sync)"));
     lay->addWidget(statusBar);
 
     win.show();
@@ -836,11 +836,38 @@ private slots:
         QCOMPARE(hcImg, baseImg);
     }
 
+    void testFontconfigAliasesAndEscaping()
+    {
+        ThemeSettings s;
+        s.overrideFonts = true;
+        s.generalFont = QStringLiteral("IBM Plex Sans,10,-1,5,500,0,0,0,0,0");
+        s.serifFont = QStringLiteral("IBM Plex Serif");
+        s.fixedFont = QStringLiteral("IBM Plex Mono,10,-1,5,400,0,0,0,0,0");
+        s.fontAntialiasing = true;
+        s.fontHinting = QStringLiteral("hintslight");
+        s.fontSubpixelRgb = QStringLiteral("rgb");
+        s.fontDpi = 96;
+
+        const QString xml = Config::generateFontconfigXml(s);
+        QVERIFY(xml.contains(QStringLiteral("<family>sans-serif</family>")));
+        QVERIFY(xml.contains(QStringLiteral("<family>system-ui</family>")));
+        QVERIFY(xml.contains(QStringLiteral("<family>IBM Plex Sans</family>")));
+        QVERIFY(xml.contains(QStringLiteral("<family>serif</family>")));
+        QVERIFY(xml.contains(QStringLiteral("<family>IBM Plex Serif</family>")));
+        QVERIFY(xml.contains(QStringLiteral("<family>monospace</family>")));
+        QVERIFY(xml.contains(QStringLiteral("<family>IBM Plex Mono</family>")));
+        QVERIFY(xml.contains(QStringLiteral("<const>lcddefault</const>")));
+
+        s.overrideFonts = false;
+        const QString xmlNoAlias = Config::generateFontconfigXml(s);
+        QVERIFY(!xmlNoAlias.contains(QStringLiteral("<alias>")));
+    }
+
     void testOffscreenStyleRenderDarkAndLight()
     {
         const QPixmap darkShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors"),
-            QStringLiteral("Kute 0.0.9.1 — Kute Dark (Full Style & IPS Polish)")
+            QStringLiteral("Kute 0.0.9.2 — Kute Dark (Font Aliases & Live Sync)")
         );
         QVERIFY(!darkShot.isNull());
         const QString darkOut = qEnvironmentVariable("KUTE_PREVIEW_DARK_OUT");
@@ -850,7 +877,7 @@ private slots:
 
         const QPixmap lightShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteLight.colors"),
-            QStringLiteral("Kute 0.0.9.1 — Kute Light (Full Style & IPS Polish)")
+            QStringLiteral("Kute 0.0.9.2 — Kute Light (Font Aliases & Live Sync)")
         );
         QVERIFY(!lightShot.isNull());
         const QString lightOut = qEnvironmentVariable("KUTE_PREVIEW_LIGHT_OUT");

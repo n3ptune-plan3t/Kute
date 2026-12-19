@@ -528,6 +528,28 @@ QString Config::fontconfigFile()
 
 QString Config::generateFontconfigXml(const ThemeSettings &s)
 {
+    auto extractFamily = [](const QString &fontStr) -> QString {
+        const QString trimmed = fontStr.trimmed();
+        if (trimmed.isEmpty()) {
+            return {};
+        }
+        return trimmed.section(QLatin1Char(','), 0, 0).trimmed();
+    };
+    auto appendAlias = [](QString &out, const QString &genericName, const QString &primary, const QString &fallback) {
+        if (primary.isEmpty()) {
+            return;
+        }
+        out += QStringLiteral("  <alias>\n");
+        out += QStringLiteral("    <family>%1</family>\n").arg(genericName.toHtmlEscaped());
+        out += QStringLiteral("    <prefer>\n");
+        out += QStringLiteral("      <family>%1</family>\n").arg(primary.toHtmlEscaped());
+        if (!fallback.isEmpty() && primary.compare(fallback, Qt::CaseInsensitive) != 0) {
+            out += QStringLiteral("      <family>%1</family>\n").arg(fallback.toHtmlEscaped());
+        }
+        out += QStringLiteral("    </prefer>\n");
+        out += QStringLiteral("  </alias>\n");
+    };
+
     QString xml;
     xml += QStringLiteral("<?xml version=\"1.0\"?>\n");
     xml += QStringLiteral("<!DOCTYPE fontconfig SYSTEM \"urn:fontconfig:fonts.dtd\">\n");
@@ -542,12 +564,12 @@ QString Config::generateFontconfigXml(const ThemeSettings &s)
         xml += QStringLiteral("    <edit name=\"hinting\" mode=\"assign\"><bool>%1</bool></edit>\n")
                    .arg(enableHint ? QStringLiteral("true") : QStringLiteral("false"));
         xml += QStringLiteral("    <edit name=\"hintstyle\" mode=\"assign\"><const>%1</const></edit>\n")
-                   .arg(s.fontHinting);
+                   .arg(s.fontHinting.toHtmlEscaped());
     }
 
     if (!s.fontSubpixelRgb.isEmpty()) {
         xml += QStringLiteral("    <edit name=\"rgba\" mode=\"assign\"><const>%1</const></edit>\n")
-                   .arg(s.fontSubpixelRgb);
+                   .arg(s.fontSubpixelRgb.toHtmlEscaped());
         if (s.fontSubpixelRgb != QStringLiteral("none")) {
             xml += QStringLiteral("    <edit name=\"lcdfilter\" mode=\"assign\"><const>lcddefault</const></edit>\n");
         }
@@ -558,6 +580,20 @@ QString Config::generateFontconfigXml(const ThemeSettings &s)
                    .arg(s.fontDpi);
     }
     xml += QStringLiteral("  </match>\n");
+
+    if (s.overrideFonts) {
+        const QString sansFam = extractFamily(s.generalFont);
+        const QString serifFam = extractFamily(s.serifFont);
+        const QString monoFam = extractFamily(s.fixedFont);
+        appendAlias(xml, QStringLiteral("sans-serif"), sansFam, QStringLiteral("Noto Sans"));
+        appendAlias(xml, QStringLiteral("system-ui"), sansFam, QStringLiteral("Noto Sans"));
+        appendAlias(xml, QStringLiteral("ui-sans-serif"), sansFam, QStringLiteral("Noto Sans"));
+        appendAlias(xml, QStringLiteral("serif"), serifFam, QStringLiteral("Noto Serif"));
+        appendAlias(xml, QStringLiteral("ui-serif"), serifFam, QStringLiteral("Noto Serif"));
+        appendAlias(xml, QStringLiteral("monospace"), monoFam, QStringLiteral("Noto Sans Mono"));
+        appendAlias(xml, QStringLiteral("ui-monospace"), monoFam, QStringLiteral("Noto Sans Mono"));
+    }
+
     xml += QStringLiteral("</fontconfig>\n");
     return xml;
 }

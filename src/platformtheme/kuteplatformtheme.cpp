@@ -128,11 +128,22 @@ bool KutePlatformTheme::hasWidgets()
 
 QFont KutePlatformTheme::parseFontOrFallback(const QString &fontStr, const QFont &fallback)
 {
-    if (fontStr.isEmpty()) {
+    const QString trimmed = fontStr.trimmed();
+    if (trimmed.isEmpty()) {
         return fallback;
     }
     QFont f = fallback;
-    if (f.fromString(fontStr)) {
+    if (!trimmed.contains(QLatin1Char(','))) {
+        f.setFamily(trimmed);
+        return f;
+    }
+    if (f.fromString(trimmed) && !f.family().isEmpty()) {
+        return f;
+    }
+    const QString bareFamily = trimmed.section(QLatin1Char(','), 0, 0).trimmed();
+    if (!bareFamily.isEmpty()) {
+        f = fallback;
+        f.setFamily(bareFamily);
         return f;
     }
     return fallback;
@@ -565,17 +576,31 @@ void KutePlatformTheme::readSettings()
     m_generalFont = parseFontOrFallback(m_settings.generalFont, sysFont);
     m_fixedFont = parseFontOrFallback(m_settings.fixedFont, fixFont);
     m_serifFont = parseFontOrFallback(m_settings.serifFont, QFont(QStringLiteral("serif")));
-    QFont::removeSubstitutions(QStringLiteral("serif"));
-    if (m_settings.overrideFonts && !m_settings.serifFont.isEmpty() && !m_serifFont.family().isEmpty()) {
-        QFont::insertSubstitution(QStringLiteral("serif"), m_serifFont.family());
-    }
     m_menuFont = parseFontOrFallback(m_settings.menuFont, m_generalFont);
     m_smallFont = parseFontOrFallback(m_settings.smallFont, m_generalFont);
     m_toolbarFont = parseFontOrFallback(m_settings.toolbarFont, m_generalFont);
     m_titleBarFont = parseFontOrFallback(m_settings.titleBarFont, m_generalFont);
 
+    auto syncSub = [&](const QString &alias, const QString &family) {
+        QFont::removeSubstitutions(alias);
+        if (m_settings.overrideFonts && !family.isEmpty()) {
+            QFont::insertSubstitution(alias, family);
+        }
+    };
+    const QString sansFam = m_settings.generalFont.trimmed().section(QLatin1Char(','), 0, 0).trimmed();
+    const QString serifFam = m_settings.serifFont.trimmed().section(QLatin1Char(','), 0, 0).trimmed();
+    const QString monoFam = m_settings.fixedFont.trimmed().section(QLatin1Char(','), 0, 0).trimmed();
+    syncSub(QStringLiteral("sans-serif"), sansFam);
+    syncSub(QStringLiteral("system-ui"), sansFam);
+    syncSub(QStringLiteral("ui-sans-serif"), sansFam);
+    syncSub(QStringLiteral("serif"), serifFam);
+    syncSub(QStringLiteral("ui-serif"), serifFam);
+    syncSub(QStringLiteral("monospace"), monoFam);
+    syncSub(QStringLiteral("ui-monospace"), monoFam);
+
     auto applyRenderPrefs = [&](QFont &f) {
-        QFont::StyleStrategy strat = f.styleStrategy();
+        QFont::StyleStrategy strat = static_cast<QFont::StyleStrategy>(
+            f.styleStrategy() & ~(QFont::NoAntialias | QFont::PreferAntialias));
         if (!m_settings.fontAntialiasing) {
             strat = static_cast<QFont::StyleStrategy>(strat | QFont::NoAntialias);
         } else {
@@ -632,7 +657,21 @@ void KutePlatformTheme::applySettings()
         QIcon::setFallbackThemeName(fb);
     }
 
+    if (m_settings.overrideFonts) {
+        QGuiApplication::setFont(m_generalFont);
+    }
     if (hasWidgets()) {
+        if (m_settings.overrideFonts) {
+            QApplication::setFont(m_generalFont);
+            QApplication::setFont(m_menuFont, "QMenu");
+            QApplication::setFont(m_menuFont, "QMenuBar");
+            QApplication::setFont(m_smallFont, "QStatusBar");
+            QApplication::setFont(m_smallFont, "QTipLabel");
+            QApplication::setFont(m_toolbarFont, "QToolBar");
+            QApplication::setFont(m_toolbarFont, "QToolButton");
+            QApplication::setFont(m_titleBarFont, "QDockWidgetTitle");
+            QApplication::setFont(m_fixedFont, "QPlainTextEdit");
+        }
         if (m_initialized) {
             QApplication::setWheelScrollLines(m_settings.wheelScrollLines);
             Config::reloadStyleInstances();
