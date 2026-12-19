@@ -154,8 +154,9 @@ struct ThemeSettings {
     bool fontAntialiasing = true;
     QString fontHinting;         // "", "hintnone", "hintslight", "hintmedium", "hintfull"
     QString fontSubpixelRgb;     // "", "none", "rgb", "bgr", "vrgb", "vbgr"
-    int fontDpi = 0;             // 0 = system/screen default, else 72-240
-    bool syncFontconfig = false; // Write ~/.config/fontconfig/conf.d/99-kute.conf
+    int fontDpi = 0;                  // 0 = system/screen default, else 72-240
+    bool fontLiftRegularToMedium = false; // Lift Regular (400) -> Medium (500) on general font (1.25x fractional scaling)
+    bool syncFontconfig = false;      // Replace ~/.config/fontconfig/fonts.conf
 
     // Cursor
     QString cursorTheme;

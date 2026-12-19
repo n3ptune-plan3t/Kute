@@ -224,6 +224,7 @@ ThemeSettings Config::load()
     s.fontSubpixelRgb = ini.value(QStringLiteral("subpixel_rgb"), s.fontSubpixelRgb).toString().trimmed().toLower();
     const int loadedDpi = ini.value(QStringLiteral("dpi"), s.fontDpi).toInt();
     s.fontDpi = (loadedDpi <= 0) ? 0 : qBound(72, loadedDpi, 240);
+    s.fontLiftRegularToMedium = ini.value(QStringLiteral("lift_regular_to_medium"), s.fontLiftRegularToMedium).toBool();
     s.syncFontconfig = ini.value(QStringLiteral("sync_fontconfig"), s.syncFontconfig).toBool();
     ini.endGroup();
 
@@ -386,6 +387,7 @@ bool Config::save(const ThemeSettings &s)
     ini.setValue(QStringLiteral("hinting"), s.fontHinting);
     ini.setValue(QStringLiteral("subpixel_rgb"), s.fontSubpixelRgb);
     ini.setValue(QStringLiteral("dpi"), s.fontDpi);
+    ini.setValue(QStringLiteral("lift_regular_to_medium"), s.fontLiftRegularToMedium);
     ini.setValue(QStringLiteral("sync_fontconfig"), s.syncFontconfig);
     ini.endGroup();
 
@@ -523,7 +525,7 @@ void Config::unregisterStyleInstance(StyleInstance *instance)
 QString Config::fontconfigFile()
 {
     const QString cfgHome = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
-    return cfgHome + QStringLiteral("/fontconfig/conf.d/99-kute.conf");
+    return cfgHome + QStringLiteral("/fontconfig/fonts.conf");
 }
 
 QString Config::generateFontconfigXml(const ThemeSettings &s)
@@ -581,6 +583,15 @@ QString Config::generateFontconfigXml(const ThemeSettings &s)
     }
     xml += QStringLiteral("  </match>\n");
 
+    const QString sansLiftFam = extractFamily(s.generalFont);
+    if (s.fontLiftRegularToMedium && !sansLiftFam.isEmpty()) {
+        xml += QStringLiteral("  <match target=\"pattern\">\n");
+        xml += QStringLiteral("    <test name=\"family\"><string>%1</string></test>\n").arg(sansLiftFam.toHtmlEscaped());
+        xml += QStringLiteral("    <test name=\"weight\" compare=\"eq\"><const>regular</const></test>\n");
+        xml += QStringLiteral("    <edit name=\"weight\" mode=\"assign\"><const>medium</const></edit>\n");
+        xml += QStringLiteral("  </match>\n");
+    }
+
     if (s.overrideFonts) {
         const QString sansFam = extractFamily(s.generalFont);
         const QString serifFam = extractFamily(s.serifFont);
@@ -601,8 +612,24 @@ QString Config::generateFontconfigXml(const ThemeSettings &s)
 bool Config::syncFontconfig(const ThemeSettings &s)
 {
     const QString path = fontconfigFile();
+    const QString legacyPath = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
+                               + QStringLiteral("/fontconfig/conf.d/99-kute.conf");
+    auto isKuteManaged = [](const QString &filePath) -> bool {
+        QFile f(filePath);
+        if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            return false;
+        }
+        return QString::fromUtf8(f.read(512)).contains(QStringLiteral("Managed by Kute"));
+    };
+
     if (!s.syncFontconfig) {
-        return !QFile::exists(path) || QFile::remove(path);
+        if (QFile::exists(legacyPath) && isKuteManaged(legacyPath)) {
+            QFile::remove(legacyPath);
+        }
+        if (QFile::exists(path) && isKuteManaged(path)) {
+            return QFile::remove(path);
+        }
+        return true;
     }
     const QFileInfo fi(path);
     if (!QDir().mkpath(fi.absolutePath())) {
@@ -615,6 +642,9 @@ bool Config::syncFontconfig(const ThemeSettings &s)
     const QByteArray data = generateFontconfigXml(s).toUtf8();
     const bool ok = (f.write(data) == data.size());
     f.close();
+    if (ok && QFile::exists(legacyPath) && isKuteManaged(legacyPath)) {
+        QFile::remove(legacyPath);
+    }
     return ok;
 }
 

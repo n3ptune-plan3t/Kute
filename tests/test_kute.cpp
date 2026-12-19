@@ -205,7 +205,7 @@ QPixmap renderShowcase(const QString &schemePath, const QString &titleText)
     lay->addWidget(tabs);
 
     auto *statusBar = new QStatusBar(&win);
-    statusBar->showMessage(QStringLiteral("Ready — Kute 0.0.9.2 (Fontconfig Aliases & Live Qt Font Sync)"));
+    statusBar->showMessage(QStringLiteral("Ready — Kute 0.0.9.3 (Replaces ~/.config/fontconfig/fonts.conf)"));
     lay->addWidget(statusBar);
 
     win.show();
@@ -857,6 +857,12 @@ private slots:
         QVERIFY(xml.contains(QStringLiteral("<family>monospace</family>")));
         QVERIFY(xml.contains(QStringLiteral("<family>IBM Plex Mono</family>")));
         QVERIFY(xml.contains(QStringLiteral("<const>lcddefault</const>")));
+        QVERIFY(Config::fontconfigFile().endsWith(QStringLiteral("/fontconfig/fonts.conf")));
+
+        s.fontLiftRegularToMedium = true;
+        const QString xmlLift = Config::generateFontconfigXml(s);
+        QVERIFY(xmlLift.contains(QStringLiteral("<test name=\"family\"><string>IBM Plex Sans</string></test>")));
+        QVERIFY(xmlLift.contains(QStringLiteral("<edit name=\"weight\" mode=\"assign\"><const>medium</const></edit>")));
 
         s.overrideFonts = false;
         const QString xmlNoAlias = Config::generateFontconfigXml(s);
@@ -867,7 +873,7 @@ private slots:
     {
         const QPixmap darkShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors"),
-            QStringLiteral("Kute 0.0.9.2 — Kute Dark (Font Aliases & Live Sync)")
+            QStringLiteral("Kute 0.0.9.3 — Kute Dark (Replaces fonts.conf)")
         );
         QVERIFY(!darkShot.isNull());
         const QString darkOut = qEnvironmentVariable("KUTE_PREVIEW_DARK_OUT");
@@ -877,7 +883,7 @@ private slots:
 
         const QPixmap lightShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteLight.colors"),
-            QStringLiteral("Kute 0.0.9.2 — Kute Light (Font Aliases & Live Sync)")
+            QStringLiteral("Kute 0.0.9.3 — Kute Light (Replaces fonts.conf)")
         );
         QVERIFY(!lightShot.isNull());
         const QString lightOut = qEnvironmentVariable("KUTE_PREVIEW_LIGHT_OUT");

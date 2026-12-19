@@ -452,8 +452,12 @@ QWidget *ConfigWindow::buildFontsIconsTab()
     m_fontDpiSpin->setSuffix(QStringLiteral(" DPI"));
     fcForm->addRow(QStringLiteral("Force Font DPI:"), m_fontDpiSpin);
 
+    m_fontLiftMediumCheck = new QCheckBox(
+        QStringLiteral("Lift Regular (400) to Medium (500) for general font (fractional scaling)"), fcBox);
+    fcForm->addRow(m_fontLiftMediumCheck);
+
     m_syncFontconfigCheck = new QCheckBox(
-        QStringLiteral("Sync to ~/.config/fontconfig/conf.d/99-kute.conf on Apply"), fcBox);
+        QStringLiteral("Replace ~/.config/fontconfig/fonts.conf on Apply"), fcBox);
     fcForm->addRow(m_syncFontconfigCheck);
 
     form->addRow(fcBox);
@@ -960,6 +964,7 @@ void ConfigWindow::loadIntoUi()
     const int rgbaIdx = m_fontSubpixelCombo->findData(m_settings.fontSubpixelRgb);
     m_fontSubpixelCombo->setCurrentIndex(rgbaIdx >= 0 ? rgbaIdx : 0);
     m_fontDpiSpin->setValue(m_settings.fontDpi);
+    m_fontLiftMediumCheck->setChecked(m_settings.fontLiftRegularToMedium);
     m_syncFontconfigCheck->setChecked(m_settings.syncFontconfig);
 
     m_iconThemeCombo->setCurrentText(m_settings.iconTheme);
@@ -1040,6 +1045,7 @@ ThemeSettings ConfigWindow::collectFromUi() const
     s.fontHinting = m_fontHintingCombo->currentData().toString();
     s.fontSubpixelRgb = m_fontSubpixelCombo->currentData().toString();
     s.fontDpi = (m_fontDpiSpin->value() > 0 && m_fontDpiSpin->value() < 72) ? 72 : m_fontDpiSpin->value();
+    s.fontLiftRegularToMedium = m_fontLiftMediumCheck->isChecked();
     s.syncFontconfig = m_syncFontconfigCheck->isChecked();
     s.iconTheme = m_iconThemeCombo->currentText().trimmed();
     s.iconFallbackTheme = m_iconFallbackCombo->currentText().trimmed();
