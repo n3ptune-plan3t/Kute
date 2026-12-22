@@ -68,6 +68,14 @@ enum class TabBarStyle : int {
     Underline = 1
 };
 
+enum class GradientFillMode : int {
+    None = 0,
+    Vertical = 1,
+    Horizontal = 2,
+    Diagonal = 3,
+    Radial = 4
+};
+
 // Material profile for either the global default or a specific surface override
 struct TextureProfile {
     TextureType type = TextureType::PaperGrain;
@@ -95,6 +103,8 @@ struct TextureSettings {
     int scrollbarRadius = 6;
     qreal borderContrast = 1.0;
     qreal sheenStrength = 0.06;
+    GradientFillMode gradientMode = GradientFillMode::Vertical;
+    qreal gradientStrength = 0.06;
     bool flatToolbars = true;
     bool slimScrollBars = true;
     bool windowAnchoredTiling = true; // Seamless tiling across child widgets
@@ -219,6 +229,8 @@ public:
     static TextureBlend textureBlendFromString(const QString &name);
     static QString textureTilingToString(TextureTiling tiling);
     static TextureTiling textureTilingFromString(const QString &name);
+    static QString gradientModeToString(GradientFillMode mode);
+    static GradientFillMode gradientModeFromString(const QString &name);
     static QString surfaceFlagToKey(TextureSurfaceFlag flag);
 
     static void registerStyleInstance(StyleInstance *instance);

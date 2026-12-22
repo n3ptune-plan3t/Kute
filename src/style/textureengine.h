@@ -2,6 +2,7 @@
 
 #include "kuteconfig.h"
 
+#include <QBrush>
 #include <QHash>
 #include <QPainter>
 #include <QPainterPath>
@@ -27,6 +28,10 @@ public:
     // Fast early-out check so callers can skip QPainterPath clipping and allocations
     // when a surface will paint flat without texture.
     bool isSurfaceTextured(TextureSurfaceFlag surfaceFlag) const;
+
+    // Lightweight native gradient fill brush for opaque tonal depth (zero pixmap overhead).
+    // Returns solid QBrush(baseColor) when gradientMode == None, strength == 0, or highContrast.
+    QBrush makeGradientBrush(const QRectF &rect, const QColor &baseColor, bool sunken = false) const;
 
     // Paints per-surface configured texture inside clipPath (or rect) with optional
     // window-anchored seamless tiling, deference attenuation, and palette-aware SVG colorization.

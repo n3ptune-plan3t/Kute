@@ -178,6 +178,36 @@ TextureTiling Config::textureTilingFromString(const QString &name)
     return TextureTiling::Tile;
 }
 
+QString Config::gradientModeToString(GradientFillMode mode)
+{
+    switch (mode) {
+    case GradientFillMode::None:       return QStringLiteral("none");
+    case GradientFillMode::Vertical:   return QStringLiteral("vertical");
+    case GradientFillMode::Horizontal: return QStringLiteral("horizontal");
+    case GradientFillMode::Diagonal:   return QStringLiteral("diagonal");
+    case GradientFillMode::Radial:     return QStringLiteral("radial");
+    }
+    return QStringLiteral("vertical");
+}
+
+GradientFillMode Config::gradientModeFromString(const QString &name)
+{
+    const QString n = name.trimmed().toLower();
+    if (n == QStringLiteral("none") || n == QStringLiteral("flat") || n == QStringLiteral("off")) {
+        return GradientFillMode::None;
+    }
+    if (n == QStringLiteral("horizontal")) {
+        return GradientFillMode::Horizontal;
+    }
+    if (n == QStringLiteral("diagonal")) {
+        return GradientFillMode::Diagonal;
+    }
+    if (n == QStringLiteral("radial")) {
+        return GradientFillMode::Radial;
+    }
+    return GradientFillMode::Vertical;
+}
+
 QString Config::surfaceFlagToKey(TextureSurfaceFlag flag)
 {
     switch (flag) {
@@ -271,6 +301,9 @@ ThemeSettings Config::load()
     s.texture.scrollbarRadius = qBound(0, ini.value(QStringLiteral("scrollbar_radius"), s.texture.scrollbarRadius).toInt(), 16);
     s.texture.borderContrast = qBound(0.3, ini.value(QStringLiteral("border_contrast"), s.texture.borderContrast).toDouble(), 2.0);
     s.texture.sheenStrength = qBound(0.0, ini.value(QStringLiteral("sheen_strength"), s.texture.sheenStrength).toDouble(), 0.35);
+    s.texture.gradientMode = gradientModeFromString(
+        ini.value(QStringLiteral("gradient_mode"), gradientModeToString(s.texture.gradientMode)).toString());
+    s.texture.gradientStrength = qBound(0.0, ini.value(QStringLiteral("gradient_strength"), s.texture.gradientStrength).toDouble(), 0.30);
     s.texture.flatToolbars = ini.value(QStringLiteral("flat_toolbars"), s.texture.flatToolbars).toBool();
     s.texture.slimScrollBars = ini.value(QStringLiteral("slim_scrollbars"), s.texture.slimScrollBars).toBool();
     s.texture.windowAnchoredTiling = ini.value(QStringLiteral("window_anchored_tiling"), s.texture.windowAnchoredTiling).toBool();
@@ -431,6 +464,8 @@ bool Config::save(const ThemeSettings &s)
     ini.setValue(QStringLiteral("scrollbar_radius"), s.texture.scrollbarRadius);
     ini.setValue(QStringLiteral("border_contrast"), s.texture.borderContrast);
     ini.setValue(QStringLiteral("sheen_strength"), s.texture.sheenStrength);
+    ini.setValue(QStringLiteral("gradient_mode"), gradientModeToString(s.texture.gradientMode));
+    ini.setValue(QStringLiteral("gradient_strength"), s.texture.gradientStrength);
     ini.setValue(QStringLiteral("flat_toolbars"), s.texture.flatToolbars);
     ini.setValue(QStringLiteral("slim_scrollbars"), s.texture.slimScrollBars);
     ini.setValue(QStringLiteral("window_anchored_tiling"), s.texture.windowAnchoredTiling);

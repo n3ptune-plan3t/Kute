@@ -79,6 +79,8 @@ private:
     QSpinBox *m_scrollbarRadiusSpin = nullptr;
     QDoubleSpinBox *m_borderContrastSpin = nullptr;
     QDoubleSpinBox *m_sheenSpin = nullptr;
+    QComboBox *m_gradientModeCombo = nullptr;
+    QDoubleSpinBox *m_gradientStrengthSpin = nullptr;
     QCheckBox *m_surfWindowCheck = nullptr;
     QCheckBox *m_surfControlsCheck = nullptr;
     QCheckBox *m_surfMenusCheck = nullptr;

@@ -205,7 +205,7 @@ QPixmap renderShowcase(const QString &schemePath, const QString &titleText)
     lay->addWidget(tabs);
 
     auto *statusBar = new QStatusBar(&win);
-    statusBar->showMessage(QStringLiteral("Ready — Kute 0.1.0 (Unified Menu, Tab & Button Sizing)"));
+    statusBar->showMessage(QStringLiteral("Ready — Kute 0.1.1 (Unified Menu, Tab & Button Sizing)"));
     lay->addWidget(statusBar);
 
     win.show();
@@ -873,7 +873,7 @@ private slots:
     {
         const QPixmap darkShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors"),
-            QStringLiteral("Kute 0.1.0 — Kute Dark (Unified Compact Bar Rhythm)")
+            QStringLiteral("Kute 0.1.1 — Kute Dark (Unified Compact Bar Rhythm)")
         );
         QVERIFY(!darkShot.isNull());
         const QString darkOut = qEnvironmentVariable("KUTE_PREVIEW_DARK_OUT");
@@ -883,7 +883,7 @@ private slots:
 
         const QPixmap lightShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteLight.colors"),
-            QStringLiteral("Kute 0.1.0 — Kute Light (Unified Compact Bar Rhythm)")
+            QStringLiteral("Kute 0.1.1 — Kute Light (Unified Compact Bar Rhythm)")
         );
         QVERIFY(!lightShot.isNull());
         const QString lightOut = qEnvironmentVariable("KUTE_PREVIEW_LIGHT_OUT");
@@ -924,6 +924,36 @@ private slots:
         QCOMPARE(engine.isSurfaceTextured(SurfaceControls), false);
         engine.setHighContrast(true);
         QCOMPARE(engine.isSurfaceTextured(SurfaceWindow), false);
+    }
+
+    void testGradientFillConfigAndBrush()
+    {
+        QCOMPARE(Config::gradientModeToString(GradientFillMode::Vertical), QStringLiteral("vertical"));
+        QCOMPARE(Config::gradientModeFromString(QStringLiteral("horizontal")), GradientFillMode::Horizontal);
+        QCOMPARE(Config::gradientModeFromString(QStringLiteral("diagonal")), GradientFillMode::Diagonal);
+        QCOMPARE(Config::gradientModeFromString(QStringLiteral("radial")), GradientFillMode::Radial);
+        QCOMPARE(Config::gradientModeFromString(QStringLiteral("none")), GradientFillMode::None);
+
+        TextureEngine engine;
+        TextureSettings ts;
+        const QRectF r(0, 0, 120, 32);
+        const QColor base(60, 100, 150);
+
+        ts.gradientMode = GradientFillMode::None;
+        ts.gradientStrength = 0.12;
+        engine.setSettings(ts);
+        QCOMPARE(engine.makeGradientBrush(r, base).style(), Qt::SolidPattern);
+
+        ts.gradientMode = GradientFillMode::Vertical;
+        engine.setSettings(ts);
+        QCOMPARE(engine.makeGradientBrush(r, base).style(), Qt::LinearGradientPattern);
+
+        ts.gradientMode = GradientFillMode::Radial;
+        engine.setSettings(ts);
+        QCOMPARE(engine.makeGradientBrush(r, base).style(), Qt::RadialGradientPattern);
+
+        engine.setHighContrast(true);
+        QCOMPARE(engine.makeGradientBrush(r, base).style(), Qt::SolidPattern);
     }
 };
 

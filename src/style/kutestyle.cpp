@@ -409,7 +409,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
             if (widget->isWindow() && m_texture.settings().blurBehindWindows && widget->testAttribute(Qt::WA_TranslucentBackground)) {
                 bg.setAlphaF(m_texture.settings().windowOpacity);
             }
-            painter->fillRect(r, bg);
+            painter->fillRect(r, m_texture.makeGradientBrush(r, bg));
             m_texture.paintSurfaceTexture(painter, r, SurfaceWindow, bg, QPainterPath(), 1.0, widget, &pal);
             return;
         }
@@ -454,8 +454,9 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
                                   : borderColor(pal, focusAmt, hoverAmt, enabled);
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, clampedR > 0.0);
+        const QBrush fillBrush = m_texture.makeGradientBrush(r, fill, sunken);
         if (!textured && focusAmt <= 0.15 && m_texture.settings().sheenStrength <= 0.001) {
-            painter->setBrush(fill);
+            painter->setBrush(fillBrush);
             painter->setPen(QPen(border, focusAmt > 0.2 ? penW * 1.4 : penW));
             if (clampedR > 0.0) {
                 painter->drawRoundedRect(r, clampedR, clampedR);
@@ -470,7 +471,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         } else {
             const QPainterPath path = roundedRectPath(r, radius);
             paintFocusHalo(painter, path, pal, focusAmt, penW);
-            painter->fillPath(path, fill);
+            painter->fillPath(path, fillBrush);
             if (textured) {
                 m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, primaryProminent ? 0.95 : 1.1, widget, &pal);
             }
@@ -505,7 +506,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
 
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, true);
-        painter->fillPath(path, fill);
+        painter->fillPath(path, m_texture.makeGradientBrush(r, fill, sunken));
         m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, 1.0, widget, &pal);
         paintSpecularSheen(painter, r, path, sunken);
         if (!sunken && enabled) {
@@ -583,7 +584,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
             painter->setCompositionMode(QPainter::CompositionMode_SourceOver);
         }
         painter->setRenderHint(QPainter::Antialiasing, true);
-        painter->fillPath(path, bg);
+        painter->fillPath(path, m_texture.makeGradientBrush(r, bg));
         m_texture.paintSurfaceTexture(painter, r, SurfaceMenus, bg, path, 1.1, widget, &pal);
         painter->setPen(QPen(borderColor(pal, 0.0, 0.0, true), penW));
         painter->drawPath(path);
@@ -595,7 +596,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         const QRectF r(option->rect);
         const QColor bg = pal.color(QPalette::Window);
         painter->save();
-        painter->fillRect(r, bg);
+        painter->fillRect(r, m_texture.makeGradientBrush(r, bg));
         m_texture.paintSurfaceTexture(painter, r, SurfaceToolbars, bg, QPainterPath(), 1.0, widget, &pal);
         QColor sep = borderColor(pal, 0.0, 0.0, enabled);
         sep.setAlphaF(0.72);
@@ -609,7 +610,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         const QRectF r(option->rect);
         const QColor bg = pal.color(QPalette::Window);
         painter->save();
-        painter->fillRect(r, bg);
+        painter->fillRect(r, m_texture.makeGradientBrush(r, bg));
         m_texture.paintSurfaceTexture(painter, r, SurfaceToolbars, bg, QPainterPath(), 1.0, widget, &pal);
         if (!m_texture.settings().flatToolbars) {
             painter->setPen(QPen(borderColor(pal, 0.0, 0.0, true), penW));
@@ -623,7 +624,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         const QRectF r(option->rect);
         const QColor bg = pal.color(QPalette::Window);
         painter->save();
-        painter->fillRect(r, bg);
+        painter->fillRect(r, m_texture.makeGradientBrush(r, bg));
         m_texture.paintSurfaceTexture(painter, r, SurfaceToolbars, bg, QPainterPath(), 0.9, widget, &pal);
         painter->setPen(QPen(borderColor(pal, 0.0, 0.0, true), penW));
         painter->drawLine(r.topLeft(), r.topRight());
@@ -1007,7 +1008,7 @@ void KuteStyle::drawControl(ControlElement element,
                                : (hovered ? mix(pal.color(QPalette::Window), pal.color(QPalette::WindowText), 0.05)
                                           : mix(pal.color(QPalette::Window), pal.color(QPalette::Button), 0.35));
 
-        painter->fillPath(path, fill);
+        painter->fillPath(path, m_texture.makeGradientBrush(r, fill, !selected));
         m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, 0.9, widget, &pal);
         painter->setPen(QPen(borderColor(pal, 0.0, hovered ? 0.9 : 0.0, true), penW));
         painter->drawPath(path);
@@ -1069,7 +1070,7 @@ void KuteStyle::drawControl(ControlElement element,
 
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, true);
-        painter->fillPath(path, fill);
+        painter->fillPath(path, m_texture.makeGradientBrush(r, fill));
         m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, 1.0, widget, &pal);
         paintSpecularSheen(painter, r, path, false);
         painter->restore();
@@ -1116,7 +1117,7 @@ void KuteStyle::drawControl(ControlElement element,
             bg = mix(bg, pal.color(QPalette::WindowText), 0.05);
         }
         painter->save();
-        painter->fillRect(r, bg);
+        painter->fillRect(r, m_texture.makeGradientBrush(r, bg, isSunken));
         m_texture.paintSurfaceTexture(painter, r, SurfaceToolbars, bg, QPainterPath(), 0.85, widget, &pal);
         painter->setPen(QPen(borderColor(pal, 0.0, isHovered ? 0.45 : 0.0, true), penW));
         painter->drawLine(r.bottomLeft(), r.bottomRight());
@@ -1417,7 +1418,7 @@ void KuteStyle::drawComplexControl(ComplexControl control,
 
             painter->save();
             painter->setRenderHint(QPainter::Antialiasing, true);
-            painter->fillPath(path, fill);
+            painter->fillPath(path, m_texture.makeGradientBrush(r, fill, sunken));
             m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, 1.0, widget, &pal);
             paintSpecularSheen(painter, r, path, sunken);
             if (!sunken && enabled) {

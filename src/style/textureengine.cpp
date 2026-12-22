@@ -6,6 +6,7 @@
 #include <QImage>
 #include <QLinearGradient>
 #include <QPixmapCache>
+#include <QRadialGradient>
 #include <QRegularExpression>
 #ifdef QT_WIDGETS_LIB
 #include <QWidget>
@@ -93,6 +94,62 @@ bool TextureEngine::isSurfaceTextured(TextureSurfaceFlag surfaceFlag) const
     const TextureProfile profile = m_settings.profileForSurface(surfaceFlag);
     return profile.type != TextureType::None
            && profile.opacity * surfaceDeferenceFactor(surfaceFlag) > 0.001;
+}
+
+QBrush TextureEngine::makeGradientBrush(const QRectF &rect, const QColor &baseColor, bool sunken) const
+{
+    const qreal strength = m_settings.gradientStrength;
+    if (m_highContrast
+        || m_settings.gradientMode == GradientFillMode::None
+        || strength <= 0.001
+        || rect.width() < 2.0
+        || rect.height() < 2.0) {
+        return QBrush(baseColor);
+    }
+
+    auto blendRgb = [](const QColor &a, const QColor &b, qreal t) {
+        const qreal c = qBound(0.0, t, 1.0);
+        return QColor::fromRgbF(
+            a.redF() * (1.0 - c) + b.redF() * c,
+            a.greenF() * (1.0 - c) + b.greenF() * c,
+            a.blueF() * (1.0 - c) + b.blueF() * c,
+            a.alphaF()
+        );
+    };
+
+    const bool dark = baseColor.lightnessF() < 0.5;
+    const qreal liftAmt = dark ? strength * 0.90 : strength * 0.72;
+    const qreal shadeAmt = dark ? strength * 0.85 : strength * 0.65;
+    const QColor hi = blendRgb(baseColor, Qt::white, liftAmt);
+    const QColor lo = blendRgb(baseColor, Qt::black, shadeAmt);
+    const QColor cStart = sunken ? lo : hi;
+    const QColor cEnd = sunken ? hi : lo;
+
+    if (m_settings.gradientMode == GradientFillMode::Radial) {
+        const QPointF center(rect.center().x(), rect.top() + rect.height() * 0.25);
+        const qreal rad = qMax(rect.width(), rect.height()) * 0.85;
+        QRadialGradient rg(center, rad);
+        rg.setColorAt(0.0, cStart);
+        rg.setColorAt(1.0, cEnd);
+        return QBrush(rg);
+    }
+
+    QLinearGradient lg;
+    switch (m_settings.gradientMode) {
+    case GradientFillMode::Horizontal:
+        lg = QLinearGradient(rect.topLeft(), rect.topRight());
+        break;
+    case GradientFillMode::Diagonal:
+        lg = QLinearGradient(rect.topLeft(), rect.bottomRight());
+        break;
+    case GradientFillMode::Vertical:
+    default:
+        lg = QLinearGradient(rect.topLeft(), rect.bottomLeft());
+        break;
+    }
+    lg.setColorAt(0.0, cStart);
+    lg.setColorAt(1.0, cEnd);
+    return QBrush(lg);
 }
 
 qreal TextureEngine::snappedHairlineWidth(const QPainter *painter, qreal logicalWidth)

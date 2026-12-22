@@ -319,6 +319,21 @@ QWidget *ConfigWindow::buildTextureTab()
     m_sheenSpin->setSingleStep(0.02);
     form->addRow(QStringLiteral("Specular Sheen:"), m_sheenSpin);
 
+    auto *gradRow = new QHBoxLayout();
+    m_gradientModeCombo = new QComboBox(page);
+    m_gradientModeCombo->addItem(QStringLiteral("None (Flat Solid)"), int(GradientFillMode::None));
+    m_gradientModeCombo->addItem(QStringLiteral("Vertical (Top -> Bottom)"), int(GradientFillMode::Vertical));
+    m_gradientModeCombo->addItem(QStringLiteral("Horizontal (Left -> Right)"), int(GradientFillMode::Horizontal));
+    m_gradientModeCombo->addItem(QStringLiteral("Diagonal"), int(GradientFillMode::Diagonal));
+    m_gradientModeCombo->addItem(QStringLiteral("Radial (Ambient Lift)"), int(GradientFillMode::Radial));
+    m_gradientStrengthSpin = new QDoubleSpinBox(page);
+    m_gradientStrengthSpin->setRange(0.0, 0.30);
+    m_gradientStrengthSpin->setSingleStep(0.02);
+    m_gradientStrengthSpin->setPrefix(QStringLiteral("Strength: "));
+    gradRow->addWidget(m_gradientModeCombo, 1);
+    gradRow->addWidget(m_gradientStrengthSpin);
+    form->addRow(QStringLiteral("Gradient Fill:"), gradRow);
+
     auto *surfBox = new QGroupBox(QStringLiteral("Textured Surfaces"), page);
     auto *surfLay = new QHBoxLayout(surfBox);
     m_surfWindowCheck = new QCheckBox(QStringLiteral("Windows"), surfBox);
@@ -373,6 +388,8 @@ QWidget *ConfigWindow::buildTextureTab()
     });
     connect(m_texTypeCombo, &QComboBox::currentIndexChanged, this, &ConfigWindow::updateLivePreview);
     connect(m_texBlendCombo, &QComboBox::currentIndexChanged, this, &ConfigWindow::updateLivePreview);
+    connect(m_gradientModeCombo, &QComboBox::currentIndexChanged, this, &ConfigWindow::updateLivePreview);
+    connect(m_gradientStrengthSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &ConfigWindow::updateLivePreview);
     connect(m_texTilingCombo, &QComboBox::currentIndexChanged, this, &ConfigWindow::updateLivePreview);
     connect(m_texScaleSpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &ConfigWindow::updateLivePreview);
     connect(m_cornerRadiusSpin, &QSpinBox::valueChanged, this, &ConfigWindow::updateLivePreview);
@@ -931,6 +948,9 @@ void ConfigWindow::loadIntoUi()
     m_scrollbarRadiusSpin->setValue(m_settings.texture.scrollbarRadius);
     m_borderContrastSpin->setValue(m_settings.texture.borderContrast);
     m_sheenSpin->setValue(m_settings.texture.sheenStrength);
+    const int gradIdx = m_gradientModeCombo->findData(int(m_settings.texture.gradientMode));
+    m_gradientModeCombo->setCurrentIndex(gradIdx >= 0 ? gradIdx : 1);
+    m_gradientStrengthSpin->setValue(m_settings.texture.gradientStrength);
 
     m_surfWindowCheck->setChecked(m_settings.texture.surfaceMask & SurfaceWindow);
     m_surfControlsCheck->setChecked(m_settings.texture.surfaceMask & SurfaceControls);
@@ -1018,6 +1038,8 @@ ThemeSettings ConfigWindow::collectFromUi() const
     s.texture.scrollbarRadius = m_scrollbarRadiusSpin->value();
     s.texture.borderContrast = m_borderContrastSpin->value();
     s.texture.sheenStrength = m_sheenSpin->value();
+    s.texture.gradientMode = static_cast<GradientFillMode>(m_gradientModeCombo->currentData().toInt());
+    s.texture.gradientStrength = m_gradientStrengthSpin->value();
 
     unsigned int mask = SurfaceNone;
     if (m_surfWindowCheck->isChecked()) mask |= SurfaceWindow;
