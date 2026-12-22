@@ -96,32 +96,40 @@ bool TextureEngine::isSurfaceTextured(TextureSurfaceFlag surfaceFlag) const
            && profile.opacity * surfaceDeferenceFactor(surfaceFlag) > 0.001;
 }
 
-QBrush TextureEngine::makeGradientBrush(const QRectF &rect, const QColor &baseColor, bool sunken) const
+bool TextureEngine::isGradientActive() const
 {
-    const qreal strength = m_settings.gradientStrength;
-    if (m_highContrast
-        || m_settings.gradientMode == GradientFillMode::None
-        || strength <= 0.001
+    return !m_highContrast
+           && m_settings.gradientMode != GradientFillMode::None
+           && m_settings.gradientStrength > 0.001;
+}
+
+QBrush TextureEngine::makeGradientBrush(const QRectF &rect,
+                                        const QColor &baseColor,
+                                        bool sunken,
+                                        qreal strengthScale) const
+{
+    const qreal effectiveStrength = qBound(0.0, m_settings.gradientStrength * strengthScale, 0.30);
+    if (!isGradientActive()
+        || effectiveStrength <= 0.001
         || rect.width() < 2.0
         || rect.height() < 2.0) {
         return QBrush(baseColor);
     }
 
-    auto blendRgb = [](const QColor &a, const QColor &b, qreal t) {
-        const qreal c = qBound(0.0, t, 1.0);
-        return QColor::fromRgbF(
-            a.redF() * (1.0 - c) + b.redF() * c,
-            a.greenF() * (1.0 - c) + b.greenF() * c,
-            a.blueF() * (1.0 - c) + b.blueF() * c,
-            a.alphaF()
-        );
-    };
-
+    // Shift lightness symmetrically in HSL space so tinted controls (e.g. Primary CTA)
+    // keep their hue/saturation instead of desaturating toward gray/white as in naive sRGB mixing.
+    // 3-stop anchoring at baseColor (0.50) guarantees exact palette parity & WCAG contrast preservation.
     const bool dark = baseColor.lightnessF() < 0.5;
-    const qreal liftAmt = dark ? strength * 0.90 : strength * 0.72;
-    const qreal shadeAmt = dark ? strength * 0.85 : strength * 0.65;
-    const QColor hi = blendRgb(baseColor, Qt::white, liftAmt);
-    const QColor lo = blendRgb(baseColor, Qt::black, shadeAmt);
+    const qreal delta = dark ? (effectiveStrength * 0.58) : (effectiveStrength * 0.45);
+    const qreal h = baseColor.hslHueF();
+    const qreal s = baseColor.hslSaturationF();
+    const qreal l = baseColor.lightnessF();
+    const qreal a = baseColor.alphaF();
+
+    const QColor hi = QColor::fromHslF(h, qBound(0.0, s * (dark ? 0.98 : 1.02), 1.0),
+                                      qBound(0.0, l + delta, 1.0), a);
+    const QColor lo = QColor::fromHslF(h, qBound(0.0, s * (dark ? 1.03 : 1.02), 1.0),
+                                      qBound(0.0, l - delta, 1.0), a);
     const QColor cStart = sunken ? lo : hi;
     const QColor cEnd = sunken ? hi : lo;
 
@@ -130,6 +138,7 @@ QBrush TextureEngine::makeGradientBrush(const QRectF &rect, const QColor &baseCo
         const qreal rad = qMax(rect.width(), rect.height()) * 0.85;
         QRadialGradient rg(center, rad);
         rg.setColorAt(0.0, cStart);
+        rg.setColorAt(0.50, baseColor);
         rg.setColorAt(1.0, cEnd);
         return QBrush(rg);
     }
@@ -148,6 +157,7 @@ QBrush TextureEngine::makeGradientBrush(const QRectF &rect, const QColor &baseCo
         break;
     }
     lg.setColorAt(0.0, cStart);
+    lg.setColorAt(0.50, baseColor);
     lg.setColorAt(1.0, cEnd);
     return QBrush(lg);
 }

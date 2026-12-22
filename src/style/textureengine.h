@@ -29,9 +29,14 @@ public:
     // when a surface will paint flat without texture.
     bool isSurfaceTextured(TextureSurfaceFlag surfaceFlag) const;
 
-    // Lightweight native gradient fill brush for opaque tonal depth (zero pixmap overhead).
-    // Returns solid QBrush(baseColor) when gradientMode == None, strength == 0, or highContrast.
-    QBrush makeGradientBrush(const QRectF &rect, const QColor &baseColor, bool sunken = false) const;
+    bool isGradientActive() const;
+
+    // Lightweight HIG-calibrated gradient fill brush (3-stop anchored at baseColor midpoint,
+    // zero pixmap overhead, preserves hue/contrast, attenuates chrome via strengthScale).
+    QBrush makeGradientBrush(const QRectF &rect,
+                             const QColor &baseColor,
+                             bool sunken = false,
+                             qreal strengthScale = 1.0) const;
 
     // Paints per-surface configured texture inside clipPath (or rect) with optional
     // window-anchored seamless tiling, deference attenuation, and palette-aware SVG colorization.

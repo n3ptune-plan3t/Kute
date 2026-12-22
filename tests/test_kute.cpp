@@ -205,7 +205,7 @@ QPixmap renderShowcase(const QString &schemePath, const QString &titleText)
     lay->addWidget(tabs);
 
     auto *statusBar = new QStatusBar(&win);
-    statusBar->showMessage(QStringLiteral("Ready — Kute 0.1.1 (Unified Menu, Tab & Button Sizing)"));
+    statusBar->showMessage(QStringLiteral("Ready — Kute 0.1.2 (Unified Menu, Tab & Button Sizing)"));
     lay->addWidget(statusBar);
 
     win.show();
@@ -873,7 +873,7 @@ private slots:
     {
         const QPixmap darkShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors"),
-            QStringLiteral("Kute 0.1.1 — Kute Dark (Unified Compact Bar Rhythm)")
+            QStringLiteral("Kute 0.1.2 — Kute Dark (Unified Compact Bar Rhythm)")
         );
         QVERIFY(!darkShot.isNull());
         const QString darkOut = qEnvironmentVariable("KUTE_PREVIEW_DARK_OUT");
@@ -883,7 +883,7 @@ private slots:
 
         const QPixmap lightShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteLight.colors"),
-            QStringLiteral("Kute 0.1.1 — Kute Light (Unified Compact Bar Rhythm)")
+            QStringLiteral("Kute 0.1.2 — Kute Light (Unified Compact Bar Rhythm)")
         );
         QVERIFY(!lightShot.isNull());
         const QString lightOut = qEnvironmentVariable("KUTE_PREVIEW_LIGHT_OUT");
@@ -952,7 +952,26 @@ private slots:
         engine.setSettings(ts);
         QCOMPARE(engine.makeGradientBrush(r, base).style(), Qt::RadialGradientPattern);
 
+        // 3-stop gradient must preserve exact baseColor at midpoint 0.50 and keep hue intact
+        ts.gradientMode = GradientFillMode::Vertical;
+        engine.setSettings(ts);
+        const QBrush vb = engine.makeGradientBrush(r, base);
+        QCOMPARE(vb.style(), Qt::LinearGradientPattern);
+        const auto *grad = vb.gradient();
+        QVERIFY(grad != nullptr);
+        const QGradientStops stops = grad->stops();
+        QCOMPARE(stops.size(), 3);
+        QCOMPARE(stops.at(1).first, 0.50);
+        QCOMPARE(stops.at(1).second.rgb(), base.rgb());
+        QVERIFY(stops.at(0).second.lightnessF() > stops.at(2).second.lightnessF());
+        QVERIFY(qAbs(stops.at(0).second.hslHueF() - base.hslHueF()) < 0.02);
+
+        // Sunken gradient must invert top/bottom endpoints
+        const QGradientStops sunkenStops = engine.makeGradientBrush(r, base, true).gradient()->stops();
+        QVERIFY(sunkenStops.at(0).second.lightnessF() < sunkenStops.at(2).second.lightnessF());
+
         engine.setHighContrast(true);
+        QCOMPARE(engine.isGradientActive(), false);
         QCOMPARE(engine.makeGradientBrush(r, base).style(), Qt::SolidPattern);
     }
 };
