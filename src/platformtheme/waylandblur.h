@@ -59,6 +59,7 @@ private:
     static void onRegistryGlobalRemove(void *data, wl_registry *registry, uint32_t name);
     static void onExtCapabilities(void *data, ext_background_effect_manager_v1 *manager, uint32_t flags);
 
+    bool m_globalsInitialized = false;
     wl_display *m_display = nullptr;
     wl_registry *m_registry = nullptr;
     wl_compositor *m_compositor = nullptr;

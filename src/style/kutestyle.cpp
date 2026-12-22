@@ -285,9 +285,10 @@ void KuteStyle::polish(QWidget *widget)
         widget->setAttribute(Qt::WA_Hover, true);
     }
 
-    if (qobject_cast<QComboBox *>(widget)
-        || qobject_cast<QAbstractSpinBox *>(widget)
-        || qobject_cast<QSlider *>(widget)) {
+    if (m_preventUnfocusedWheelScroll
+        && (qobject_cast<QComboBox *>(widget)
+            || qobject_cast<QAbstractSpinBox *>(widget)
+            || qobject_cast<QSlider *>(widget))) {
         widget->installEventFilter(this);
     }
 
@@ -427,7 +428,8 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         }
 
         const QRectF r = TextureEngine::snappedRect(QRectF(option->rect).adjusted(1.0, 1.0, -1.0, -1.0), painter);
-        const QPainterPath path = roundedRectPath(r, radius);
+        const qreal clampedR = (radius <= 0.0) ? 0.0 : qMin(radius, qMin(r.width(), r.height()) * 0.5);
+        const bool textured = m_texture.isSurfaceTextured(SurfaceControls);
 
         // Apple + KDE HIG: prominent primary CTA in active windows, calm muted surface in inactive windows
         const bool isActiveWin = (option->state & State_Active);
@@ -447,22 +449,39 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
             fill = mix(pal.color(QPalette::Button), pal.color(QPalette::Window), 0.45);
         }
 
-        painter->save();
-        painter->setRenderHint(QPainter::Antialiasing, true);
-        paintFocusHalo(painter, path, pal, focusAmt, penW);
-        painter->fillPath(path, fill);
-        m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, primaryProminent ? 0.95 : 1.1, widget, &pal);
-        paintSpecularSheen(painter, r, path, sunken);
-        if (!sunken && enabled) {
-            paintTopInnerHighlight(painter, r, path, isDark);
-        }
-
         const QColor border = primaryProminent
                                   ? mix(fill, isDark ? Qt::white : Qt::black, 0.14)
                                   : borderColor(pal, focusAmt, hoverAmt, enabled);
-        painter->setPen(QPen(border, focusAmt > 0.2 ? penW * 1.4 : penW));
-        painter->setBrush(Qt::NoBrush);
-        painter->drawPath(path);
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing, clampedR > 0.0);
+        if (!textured && focusAmt <= 0.15 && m_texture.settings().sheenStrength <= 0.001) {
+            painter->setBrush(fill);
+            painter->setPen(QPen(border, focusAmt > 0.2 ? penW * 1.4 : penW));
+            if (clampedR > 0.0) {
+                painter->drawRoundedRect(r, clampedR, clampedR);
+            } else {
+                painter->drawRect(r);
+            }
+            if (!sunken && enabled && isDark && r.height() >= 12.0 && r.width() >= 12.0) {
+                painter->setPen(QPen(QColor(255, 255, 255, 22), penW));
+                const qreal y = r.top() + 1.0;
+                painter->drawLine(QPointF(r.left() + clampedR * 0.6 + 2.0, y), QPointF(r.right() - clampedR * 0.6 - 2.0, y));
+            }
+        } else {
+            const QPainterPath path = roundedRectPath(r, radius);
+            paintFocusHalo(painter, path, pal, focusAmt, penW);
+            painter->fillPath(path, fill);
+            if (textured) {
+                m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, primaryProminent ? 0.95 : 1.1, widget, &pal);
+            }
+            paintSpecularSheen(painter, r, path, sunken);
+            if (!sunken && enabled) {
+                paintTopInnerHighlight(painter, r, path, isDark);
+            }
+            painter->setPen(QPen(border, focusAmt > 0.2 ? penW * 1.4 : penW));
+            painter->setBrush(Qt::NoBrush);
+            painter->drawPath(path);
+        }
         painter->restore();
         return;
     }
@@ -1146,13 +1165,20 @@ void KuteStyle::drawControl(ControlElement element,
         const bool sunken = active && (mi->state & State_Sunken);
         if (active) {
             const QRectF r = QRectF(mi->rect).adjusted(2.0, 2.0, -2.0, -2.0);
-            const QPainterPath path = roundedRectPath(r, scaledRadius(radius, 2.0));
+            const qreal itemR = qMin(scaledRadius(radius, 2.0), qMin(r.width(), r.height()) * 0.5);
             const QColor fill = sunken ? pal.color(QPalette::Highlight)
                                        : mix(pal.color(QPalette::Window), pal.color(QPalette::WindowText), 0.10);
             painter->save();
-            painter->setRenderHint(QPainter::Antialiasing, true);
-            painter->fillPath(path, fill);
-            m_texture.paintSurfaceTexture(painter, r, SurfaceMenus, fill, path, 0.8, widget, &pal);
+            painter->setRenderHint(QPainter::Antialiasing, itemR > 0.0);
+            if (m_texture.isSurfaceTextured(SurfaceMenus)) {
+                const QPainterPath path = roundedRectPath(r, itemR);
+                painter->fillPath(path, fill);
+                m_texture.paintSurfaceTexture(painter, r, SurfaceMenus, fill, path, 0.8, widget, &pal);
+            } else {
+                painter->setPen(Qt::NoPen);
+                painter->setBrush(fill);
+                painter->drawRoundedRect(r, itemR, itemR);
+            }
             painter->restore();
         }
         const int align = Qt::AlignCenter | Qt::TextShowMnemonic | Qt::TextSingleLine;
@@ -1196,12 +1222,19 @@ void KuteStyle::drawControl(ControlElement element,
 
         if (selected) {
             const QRectF r = QRectF(mi->rect).adjusted(3.0, 1.0, -3.0, -1.0);
-            const QPainterPath path = roundedRectPath(r, scaledRadius(radius, 2.0));
+            const qreal itemR = qMin(scaledRadius(radius, 2.0), qMin(r.width(), r.height()) * 0.5);
             const QColor hl = pal.color(QPalette::Highlight);
             painter->save();
-            painter->setRenderHint(QPainter::Antialiasing, true);
-            painter->fillPath(path, hl);
-            m_texture.paintSurfaceTexture(painter, r, SurfaceMenus, hl, path, 0.85, widget, &pal);
+            painter->setRenderHint(QPainter::Antialiasing, itemR > 0.0);
+            if (m_texture.isSurfaceTextured(SurfaceMenus)) {
+                const QPainterPath path = roundedRectPath(r, itemR);
+                painter->fillPath(path, hl);
+                m_texture.paintSurfaceTexture(painter, r, SurfaceMenus, hl, path, 0.85, widget, &pal);
+            } else {
+                painter->setPen(Qt::NoPen);
+                painter->setBrush(hl);
+                painter->drawRoundedRect(r, itemR, itemR);
+            }
             painter->restore();
         }
 

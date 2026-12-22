@@ -205,7 +205,7 @@ QPixmap renderShowcase(const QString &schemePath, const QString &titleText)
     lay->addWidget(tabs);
 
     auto *statusBar = new QStatusBar(&win);
-    statusBar->showMessage(QStringLiteral("Ready — Kute 0.0.10 (Unified Menu, Tab & Button Sizing)"));
+    statusBar->showMessage(QStringLiteral("Ready — Kute 0.1.0 (Unified Menu, Tab & Button Sizing)"));
     lay->addWidget(statusBar);
 
     win.show();
@@ -873,7 +873,7 @@ private slots:
     {
         const QPixmap darkShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors"),
-            QStringLiteral("Kute 0.0.10 — Kute Dark (Unified Compact Bar Rhythm)")
+            QStringLiteral("Kute 0.1.0 — Kute Dark (Unified Compact Bar Rhythm)")
         );
         QVERIFY(!darkShot.isNull());
         const QString darkOut = qEnvironmentVariable("KUTE_PREVIEW_DARK_OUT");
@@ -883,13 +883,47 @@ private slots:
 
         const QPixmap lightShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteLight.colors"),
-            QStringLiteral("Kute 0.0.10 — Kute Light (Unified Compact Bar Rhythm)")
+            QStringLiteral("Kute 0.1.0 — Kute Light (Unified Compact Bar Rhythm)")
         );
         QVERIFY(!lightShot.isNull());
         const QString lightOut = qEnvironmentVariable("KUTE_PREVIEW_LIGHT_OUT");
         if (!lightOut.isEmpty()) {
             QVERIFY(lightShot.save(lightOut));
         }
+    }
+
+    void testLightweightDefaultsAndZeroOverheadAnimator()
+    {
+        // Default configuration is opaque & zero-blur per Breeze/Adwaita HIG
+        const TextureSettings defaults;
+        QCOMPARE(defaults.blurBehindMenus, false);
+        QCOMPARE(defaults.blurBehindWindows, false);
+        QCOMPARE(defaults.menuOpacity, 1.0);
+        QCOMPARE(defaults.windowOpacity, 1.0);
+
+        // Static widgets must not allocate tracking entries in KuteAnimator
+        KuteAnimator anim;
+        anim.setEnabled(true);
+        anim.setDurationMs(80);
+        QPushButton staticBtn(QStringLiteral("Static"));
+        QCOMPARE(anim.hoverProgress(&staticBtn, false), 0.0);
+        QCOMPARE(anim.focusProgress(&staticBtn, false), 0.0);
+        QCOMPARE(anim.trackedWidgetCount(), 0);
+
+        // Fast isSurfaceTextured() early-out checks
+        TextureEngine engine;
+        TextureSettings ts;
+        ts.type = TextureType::None;
+        engine.setSettings(ts);
+        QCOMPARE(engine.isSurfaceTextured(SurfaceWindow), false);
+        ts.type = TextureType::PaperGrain;
+        ts.opacity = 0.08;
+        ts.surfaceMask = SurfaceWindow;
+        engine.setSettings(ts);
+        QCOMPARE(engine.isSurfaceTextured(SurfaceWindow), true);
+        QCOMPARE(engine.isSurfaceTextured(SurfaceControls), false);
+        engine.setHighContrast(true);
+        QCOMPARE(engine.isSurfaceTextured(SurfaceWindow), false);
     }
 };
 

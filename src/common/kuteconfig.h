@@ -100,10 +100,12 @@ struct TextureSettings {
     bool windowAnchoredTiling = true; // Seamless tiling across child widgets
 
     // Compositor blur & translucency (Wayland ext-background-effect-v1 / kde-blur)
-    bool blurBehindMenus = true;
+    // Off by default per KDE Breeze / GNOME Adwaita HIG: opaque tonal surfaces guarantee
+    // legibility and zero compositor blur overhead; opt in via presets or settings.
+    bool blurBehindMenus = false;
     bool blurBehindWindows = false;
-    qreal menuOpacity = 0.92;
-    qreal windowOpacity = 0.96;
+    qreal menuOpacity = 1.0;
+    qreal windowOpacity = 1.0;
 
     // Micro-animations (automatically disabled if reducedMotion or AnimationDurationFactor == 0)
     bool enableAnimations = true;

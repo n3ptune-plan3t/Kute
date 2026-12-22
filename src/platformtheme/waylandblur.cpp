@@ -99,11 +99,10 @@ void WaylandBlurManager::onRegistryGlobalRemove(void *, wl_registry *, uint32_t)
 WaylandBlurManager::WaylandBlurManager(QObject *parent)
     : QObject(parent)
 {
-    if (QGuiApplication::platformName().startsWith(QStringLiteral("wayland"))) {
-        initWaylandGlobals();
-        if (isAvailable() && qGuiApp) {
-            qGuiApp->installEventFilter(this);
-        }
+    // Defer wl_display_roundtrip() and protocol binds until a window actually
+    // requests ENABLE_BLUR_BEHIND_HINT=true so opaque apps pay zero startup cost.
+    if (QGuiApplication::platformName().startsWith(QStringLiteral("wayland")) && qGuiApp) {
+        qGuiApp->installEventFilter(this);
     }
 }
 
@@ -123,6 +122,10 @@ WaylandBlurManager::~WaylandBlurManager()
 
 void WaylandBlurManager::initWaylandGlobals()
 {
+    if (m_globalsInitialized) {
+        return;
+    }
+    m_globalsInitialized = true;
     QPlatformNativeInterface *native = QGuiApplication::platformNativeInterface();
     if (!native) {
         return;
@@ -184,7 +187,13 @@ void WaylandBlurManager::clearWindowBlur(QWindow *window)
 
 void WaylandBlurManager::setBlurForWindow(QWindow *window, bool enabled)
 {
-    if (!window || !isAvailable()) {
+    if (!window) {
+        return;
+    }
+    if (enabled && !m_globalsInitialized) {
+        initWaylandGlobals();
+    }
+    if (!isAvailable()) {
         return;
     }
     if (!enabled) {

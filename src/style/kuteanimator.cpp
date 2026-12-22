@@ -31,6 +31,10 @@ qreal KuteAnimator::updateChannel(QHash<const QWidget *, AnimEntry> &map,
     const qreal desired = active ? 1.0 : 0.0;
     auto it = map.find(widget);
     if (it == map.end()) {
+        // Static widgets (never hovered/focused) incur zero hash or signal overhead.
+        if (!active) {
+            return 0.0;
+        }
         AnimEntry entry;
         entry.target = desired;
         entry.current = desired;

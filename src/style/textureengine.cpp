@@ -72,6 +72,7 @@ inline int neutralGray(qreal centeredSample, qreal amplitude)
 void TextureEngine::setSettings(const TextureSettings &settings)
 {
     m_settings = settings;
+    m_tileCache.clear();
 }
 
 void TextureEngine::setHighContrast(bool enabled)
@@ -82,6 +83,16 @@ void TextureEngine::setHighContrast(bool enabled)
 void TextureEngine::clearCache()
 {
     QPixmapCache::clear();
+}
+
+bool TextureEngine::isSurfaceTextured(TextureSurfaceFlag surfaceFlag) const
+{
+    if (m_highContrast || (m_settings.surfaceMask & surfaceFlag) == 0) {
+        return false;
+    }
+    const TextureProfile profile = m_settings.profileForSurface(surfaceFlag);
+    return profile.type != TextureType::None
+           && profile.opacity * surfaceDeferenceFactor(surfaceFlag) > 0.001;
 }
 
 qreal TextureEngine::snappedHairlineWidth(const QPainter *painter, qreal logicalWidth)
@@ -375,21 +386,25 @@ QPixmap TextureEngine::textureTileForProfile(const TextureProfile &profile,
     const qreal clampedDpr = qBound(1.0, dpr, 4.0);
     const int scaleBucket = qRound(profile.scale * 100.0);
     const int dprBucket = qRound(clampedDpr * 100.0);
-    const QString palHash = (profile.type == TextureType::CustomImage && palette)
-                                ? QString::number(palette->color(QPalette::Active, QPalette::Highlight).rgb(), 16)
-                                : QString();
+    const uint32_t palRgb = (profile.type == TextureType::CustomImage && palette)
+                                ? static_cast<uint32_t>(palette->color(QPalette::Active, QPalette::Highlight).rgb())
+                                : 0u;
+    const size_t pathHash = (profile.type == TextureType::CustomImage)
+                                ? qHash(profile.customImagePath)
+                                : 0u;
 
-    const QString key = QStringLiteral("kute_tex_008_%1_%2_%3_%4_%5_%6")
-                            .arg(static_cast<int>(profile.type))
-                            .arg(scaleBucket)
-                            .arg(dprBucket)
-                            .arg(darkSurface ? 1 : 0)
-                            .arg(profile.type == TextureType::CustomImage ? profile.customImagePath : QString())
-                            .arg(palHash);
+    const TileCacheKey cacheKey{
+        static_cast<int>(profile.type),
+        scaleBucket,
+        dprBucket,
+        darkSurface,
+        palRgb,
+        pathHash
+    };
 
-    QPixmap cached;
-    if (QPixmapCache::find(key, &cached)) {
-        return cached;
+    const auto fastIt = m_tileCache.constFind(cacheKey);
+    if (fastIt != m_tileCache.constEnd()) {
+        return fastIt.value();
     }
 
     const int tilePx = qBound(32, qRound(96.0 * profile.scale * clampedDpr), 512);
@@ -418,7 +433,10 @@ QPixmap TextureEngine::textureTileForProfile(const TextureProfile &profile,
     }
 
     if (!generated.isNull()) {
-        QPixmapCache::insert(key, generated);
+        if (m_tileCache.size() >= 24) {
+            m_tileCache.clear();
+        }
+        m_tileCache.insert(cacheKey, generated);
     }
     return generated;
 }
@@ -444,7 +462,7 @@ void TextureEngine::paintSurfaceTexture(QPainter *painter,
                                         const QWidget *widget,
                                         const QPalette *palette) const
 {
-    if (!painter || rect.isEmpty() || m_highContrast) {
+    if (!painter || rect.width() < 8.0 || rect.height() < 8.0 || m_highContrast) {
         return;
     }
     if ((m_settings.surfaceMask & surfaceFlag) == 0) {

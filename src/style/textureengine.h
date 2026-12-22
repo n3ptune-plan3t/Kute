@@ -2,6 +2,7 @@
 
 #include "kuteconfig.h"
 
+#include <QHash>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPalette>
@@ -22,6 +23,10 @@ public:
     // Apple/Fluent HIG accessibility rule: flatten procedural textures when High Contrast is active.
     void setHighContrast(bool enabled);
     bool highContrast() const { return m_highContrast; }
+
+    // Fast early-out check so callers can skip QPainterPath clipping and allocations
+    // when a surface will paint flat without texture.
+    bool isSurfaceTextured(TextureSurfaceFlag surfaceFlag) const;
 
     // Paints per-surface configured texture inside clipPath (or rect) with optional
     // window-anchored seamless tiling, deference attenuation, and palette-aware SVG colorization.
@@ -60,8 +65,34 @@ private:
     static QByteArray injectSvgPaletteCss(const QByteArray &svgBytes, const QPalette &pal);
     static QPixmap loadCustomTexture(const TextureProfile &profile, qreal dpr, const QPalette *palette);
 
+    struct TileCacheKey {
+        int type = 0;
+        int scaleBucket = 100;
+        int dprBucket = 100;
+        bool darkSurface = false;
+        uint32_t palHighlightRgb = 0;
+        size_t customPathHash = 0;
+
+        bool operator==(const TileCacheKey &o) const noexcept
+        {
+            return type == o.type
+                   && scaleBucket == o.scaleBucket
+                   && dprBucket == o.dprBucket
+                   && darkSurface == o.darkSurface
+                   && palHighlightRgb == o.palHighlightRgb
+                   && customPathHash == o.customPathHash;
+        }
+    };
+
+    friend inline size_t qHash(const TileCacheKey &k, size_t seed) noexcept
+    {
+        return ::qHashMulti(seed, k.type, k.scaleBucket, k.dprBucket,
+                            k.darkSurface, k.palHighlightRgb, k.customPathHash);
+    }
+
     TextureSettings m_settings;
     bool m_highContrast = false;
+    mutable QHash<TileCacheKey, QPixmap> m_tileCache;
 };
 
 } // namespace Kute

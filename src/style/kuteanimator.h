@@ -26,6 +26,8 @@ public:
     qreal hoverProgress(const QWidget *widget, bool hovered);
     qreal focusProgress(const QWidget *widget, bool focused);
 
+    int trackedWidgetCount() const { return m_hover.size() + m_focus.size(); }
+
 private:
     struct AnimEntry {
         QPointer<QVariantAnimation> anim;
