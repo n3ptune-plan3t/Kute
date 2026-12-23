@@ -693,6 +693,8 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
             break;
         }
         QRect rowRect = vopt->rect;
+        // Only QTreeView calls PE_PanelItemViewRow once per row behind cell content;
+        // QTableView calls it per cell, so expanding rowRect horizontally paints over sibling cells.
         if (const auto *tv = qobject_cast<const QTreeView *>(widget)) {
             if (tv->viewport()) {
                 rowRect.setLeft(0);
@@ -706,7 +708,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
             if (!(vopt->state & State_Active)) {
                 fill = mix(fill, pal.color(QPalette::Window), 0.38);
             }
-            painter->fillRect(rowRect, fill);
+            painter->fillRect(rowRect, m_texture.makeGradientBrush(QRectF(rowRect), fill, false, 0.30));
         } else if (alt) {
             painter->fillRect(rowRect, pal.color(QPalette::AlternateBase));
         }
@@ -714,12 +716,31 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
     }
 
     case PE_PanelItemViewItem: {
+        const auto *vopt = qstyleoption_cast<const QStyleOptionViewItem *>(option);
         const bool selected = option->state & State_Selected;
         if (!selected && !hovered) {
             return;
         }
+        // In multi-column row-selection views (QTreeView / QTableView with SelectRows),
+        // PE_PanelItemViewRow already paints one seamless full-row bar; never double-paint
+        // inset rounded pills inside each cell (which creates vertical seams between columns).
+        const auto *view = qobject_cast<const QAbstractItemView *>(widget);
+        const bool isRowSelect = view && view->selectionBehavior() == QAbstractItemView::SelectRows;
+        const bool isMultiColRow = vopt && (vopt->viewItemPosition == QStyleOptionViewItem::Beginning
+                                            || vopt->viewItemPosition == QStyleOptionViewItem::Middle
+                                            || vopt->viewItemPosition == QStyleOptionViewItem::End);
+        if (isRowSelect || isMultiColRow) {
+            if (selected) {
+                return;
+            }
+            const QColor hFill = mix(mix(pal.color(QPalette::Base), pal.color(QPalette::Text), 0.05),
+                                     accentColor(pal), 0.06);
+            painter->fillRect(option->rect, hFill);
+            return;
+        }
+
         const QRectF r = QRectF(option->rect).adjusted(2.0, 1.0, -2.0, -1.0);
-        const QPainterPath path = roundedRectPath(r, scaledRadius(radius, 2.0));
+        const qreal itemR = qMin(scaledRadius(radius, 2.0), qMin(r.width(), r.height()) * 0.5);
         QColor fill = selected
                           ? pal.color(QPalette::Highlight)
                           : mix(mix(pal.color(QPalette::Base), pal.color(QPalette::Text), 0.05),
@@ -728,10 +749,15 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
             fill = mix(fill, pal.color(QPalette::Window), 0.38);
         }
         painter->save();
-        painter->setRenderHint(QPainter::Antialiasing, true);
-        painter->fillPath(path, fill);
-        if (selected) {
+        painter->setRenderHint(QPainter::Antialiasing, itemR > 0.0);
+        if (selected && m_texture.isSurfaceTextured(SurfaceControls)) {
+            const QPainterPath path = roundedRectPath(r, itemR);
+            painter->fillPath(path, m_texture.makeGradientBrush(r, fill, false, 0.35));
             m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, 0.8, widget, &pal);
+        } else {
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(fill);
+            painter->drawRoundedRect(r, itemR, itemR);
         }
         painter->restore();
         return;
@@ -886,6 +912,12 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
     }
 
     case PE_FrameFocusRect: {
+        // Suppress distracting single-cell focus border over full-row selected items
+        if ((option->state & State_Selected)
+            && (qobject_cast<const QAbstractItemView *>(widget)
+                || (widget && qobject_cast<const QAbstractItemView *>(widget->parentWidget())))) {
+            return;
+        }
         const QRectF r = TextureEngine::snappedRect(QRectF(option->rect).adjusted(1.0, 1.0, -1.0, -1.0), painter);
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, true);
