@@ -74,11 +74,13 @@ void TextureEngine::setSettings(const TextureSettings &settings)
 {
     m_settings = settings;
     m_tileCache.clear();
+    m_frostCache.clear();
 }
 
 void TextureEngine::setHighContrast(bool enabled)
 {
     m_highContrast = enabled;
+    m_frostCache.clear();
 }
 
 void TextureEngine::clearCache()
@@ -162,13 +164,166 @@ QBrush TextureEngine::makeGradientBrush(const QRectF &rect,
     return QBrush(lg);
 }
 
+QPixmap TextureEngine::cachedFrostCorner(int heightBucket, qreal dpr, bool darkSurface, bool rightSide, bool subtle) const
+{
+    const qreal clampedDpr = qBound(1.0, dpr, 4.0);
+    const int dprBucket = qRound(clampedDpr * 100.0);
+    const FrostCacheKey key{0, heightBucket, dprBucket, darkSurface, rightSide, subtle};
+    const auto it = m_frostCache.constFind(key);
+    if (it != m_frostCache.constEnd()) {
+        return it.value();
+    }
+
+    const int logicalW = subtle ? 26 : 40;
+    const int logicalH = qBound(16, heightBucket, 96);
+    const int pxW = qMax(1, qRound(logicalW * clampedDpr));
+    const int pxH = qMax(1, qRound(logicalH * clampedDpr));
+
+    QPixmap pm(pxW, pxH);
+    pm.setDevicePixelRatio(clampedDpr);
+    pm.fill(Qt::transparent);
+
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing, true);
+
+    const QColor frostRgb = darkSurface ? QColor(225, 238, 255) : QColor(118, 160, 204);
+    const int glowAlpha = subtle ? (darkSurface ? 18 : 14) : (darkSurface ? 40 : 28);
+    const int starAlpha = subtle ? (darkSurface ? 38 : 28) : (darkSurface ? 82 : 60);
+    const int dustAlpha = subtle ? (darkSurface ? 44 : 32) : (darkSurface ? 92 : 66);
+
+    const qreal anchorX = rightSide ? qreal(logicalW) : 0.0;
+    const qreal dir = rightSide ? -1.0 : 1.0;
+
+    QLinearGradient glow(QPointF(anchorX, 0.0), QPointF(anchorX + dir * logicalW, 0.0));
+    glow.setColorAt(0.0, QColor(frostRgb.red(), frostRgb.green(), frostRgb.blue(), glowAlpha));
+    glow.setColorAt(1.0, Qt::transparent);
+    p.fillRect(QRectF(0.0, 0.0, logicalW, logicalH), glow);
+
+    // Compact 6-point crystal rosettes hugging strictly near the outer corner edge
+    auto drawStar = [&](const QPointF &center, qreal rad, int alpha) {
+        p.setPen(QPen(QColor(frostRgb.red(), frostRgb.green(), frostRgb.blue(), alpha),
+                      subtle ? 0.7 : 0.85, Qt::SolidLine, Qt::RoundCap));
+        for (int k = 0; k < 6; ++k) {
+            const qreal ang = k * (M_PI / 3.0);
+            const QPointF tip(center.x() + std::cos(ang) * rad, center.y() + std::sin(ang) * rad);
+            p.drawLine(center, tip);
+            if (!subtle && rad >= 5.0) {
+                const QPointF mid(center.x() + std::cos(ang) * rad * 0.62,
+                                  center.y() + std::sin(ang) * rad * 0.62);
+                p.drawLine(mid, QPointF(mid.x() + std::cos(ang + 0.65) * rad * 0.28,
+                                        mid.y() + std::sin(ang + 0.65) * rad * 0.28));
+                p.drawLine(mid, QPointF(mid.x() + std::cos(ang - 0.65) * rad * 0.28,
+                                        mid.y() + std::sin(ang - 0.65) * rad * 0.28));
+            }
+        }
+    };
+
+    const int stars = (logicalH >= 36) ? 2 : 1;
+    for (int i = 0; i < stars; ++i) {
+        const uint32_t h = hash2D(uint32_t(i + 5), rightSide ? 23u : 11u, 0x1CE0u);
+        const qreal sx = anchorX + dir * (subtle ? (4.5 + qreal(h % 8u)) : (6.5 + qreal(h % 14u)));
+        const qreal sy = (stars == 1)
+                             ? (logicalH * 0.50)
+                             : (i == 0 ? logicalH * 0.28 : logicalH * 0.74);
+        const qreal rad = subtle ? (2.6 + qreal((h >> 7) % 2u)) : (3.6 + qreal((h >> 7) % 3u));
+        drawStar(QPointF(sx, sy), rad, starAlpha);
+    }
+
+    p.setPen(Qt::NoPen);
+    const int dustCount = subtle ? 6 : 12;
+    for (int s = 0; s < dustCount; ++s) {
+        const uint32_t hs = hash2D(uint32_t(s + 30), rightSide ? 9u : 5u, 0x5A0Fu);
+        const qreal dist = 1.5 + qreal(hs % uint32_t(qMax(4, logicalW - 4)));
+        const qreal sx = anchorX + dir * dist;
+        const qreal sy = 2.0 + qreal((hs >> 8) % uint32_t(qMax(4, logicalH - 4)));
+        const qreal fade = qMax(0.15, 1.0 - dist / qreal(logicalW));
+        p.setBrush(QColor(frostRgb.red(), frostRgb.green(), frostRgb.blue(), qRound(dustAlpha * fade)));
+        p.drawEllipse(QPointF(sx, sy), 0.75, 0.75);
+    }
+
+    p.end();
+    if (m_frostCache.size() >= 32) {
+        m_frostCache.clear();
+    }
+    m_frostCache.insert(key, pm);
+    return pm;
+}
+
+QPixmap TextureEngine::cachedSnowCap(int widthBucket, qreal dpr, bool darkSurface, bool subtle) const
+{
+    const qreal clampedDpr = qBound(1.0, dpr, 4.0);
+    const int dprBucket = qRound(clampedDpr * 100.0);
+    const FrostCacheKey key{1, widthBucket, dprBucket, darkSurface, false, subtle};
+    const auto it = m_frostCache.constFind(key);
+    if (it != m_frostCache.constEnd()) {
+        return it.value();
+    }
+
+    const int logicalW = qBound(48, widthBucket, 640);
+    const qreal baseH = subtle ? 2.8 : 4.2;
+    const int logicalH = int(std::ceil(baseH)) + 2;
+    const int pxW = qMax(1, qRound(logicalW * clampedDpr));
+    const int pxH = qMax(1, qRound(logicalH * clampedDpr));
+
+    QPixmap pm(pxW, pxH);
+    pm.setDevicePixelRatio(clampedDpr);
+    pm.fill(Qt::transparent);
+
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing, true);
+
+    const qreal startX = 1.0;
+    const qreal endX = logicalW - 1.0;
+    const qreal span = qMax(12.0, endX - startX);
+    QPainterPath snow;
+    snow.moveTo(startX, 0.0);
+    snow.lineTo(endX, 0.0);
+    const int segs = qBound(6, int(span / 26.0), 22);
+    for (int i = segs; i >= 0; --i) {
+        const qreal t = qreal(i) / segs;
+        const qreal x = startX + span * t;
+        const qreal edgeFade = 0.30 + 0.70 * std::sin(t * M_PI);
+        const qreal wave = 0.68 + 0.32 * std::sin(t * M_PI * qMax(2.0, span / 54.0));
+        const qreal y = baseH * wave * edgeFade;
+        if (i == segs) {
+            snow.lineTo(x, y);
+        } else {
+            const qreal nextX = startX + span * (qreal(i + 1) / segs);
+            snow.quadTo((nextX + x) * 0.5, y + 0.45, x, y - 0.35);
+        }
+    }
+    snow.closeSubpath();
+
+    QLinearGradient sg(QPointF(0.0, 0.0), QPointF(0.0, baseH + 0.8));
+    if (darkSurface) {
+        sg.setColorAt(0.0, QColor(238, 245, 255, subtle ? 172 : 225));
+        sg.setColorAt(0.68, QColor(200, 218, 240, subtle ? 142 : 204));
+        sg.setColorAt(1.0, QColor(170, 194, 224, subtle ? 90 : 148));
+    } else {
+        sg.setColorAt(0.0, QColor(255, 255, 255, subtle ? 198 : 240));
+        sg.setColorAt(0.70, QColor(226, 238, 250, subtle ? 165 : 215));
+        sg.setColorAt(1.0, QColor(194, 216, 240, subtle ? 105 : 160));
+    }
+    p.setPen(Qt::NoPen);
+    p.setBrush(sg);
+    p.drawPath(snow);
+    p.end();
+
+    if (m_frostCache.size() >= 32) {
+        m_frostCache.clear();
+    }
+    m_frostCache.insert(key, pm);
+    return pm;
+}
+
 void TextureEngine::paintWinterFrostOverlay(QPainter *painter,
                                             const QRectF &rect,
                                             const QPainterPath &clipPath,
                                             bool darkSurface,
                                             bool drawSnowCap,
                                             bool drawCornerFrost,
-                                            bool drawSnowFlecks) const
+                                            bool drawSnowFlecks,
+                                            bool subtleContent) const
 {
     if (!painter || m_highContrast || m_settings.seasonalEffect != SeasonalEffect::WinterFrost) {
         return;
@@ -177,142 +332,65 @@ void TextureEngine::paintWinterFrostOverlay(QPainter *painter,
         return;
     }
 
-    painter->save();
-    painter->setRenderHint(QPainter::Antialiasing, true);
+    const qreal dpr = painter->device() ? painter->device()->devicePixelRatioF() : 1.0;
 
     // 1. Subtle deterministic snow flecks across large window backgrounds (zero idle timer overhead)
     if (drawSnowFlecks) {
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing, true);
         painter->setPen(Qt::NoPen);
-        const QColor fleckCol = darkSurface ? QColor(235, 244, 255, 130) : QColor(145, 180, 215, 95);
-        const int step = 96;
-        const int cols = qMin(24, int(rect.width()) / step + 1);
-        const int rows = qMin(16, int(rect.height()) / step + 1);
+        const QColor fleckCol = darkSurface ? QColor(235, 244, 255, 105) : QColor(145, 180, 215, 78);
+        const int step = 104;
+        const int cols = qMin(22, int(rect.width()) / step + 1);
+        const int rows = qMin(14, int(rect.height()) / step + 1);
         for (int row = 0; row < rows; ++row) {
             for (int col = 0; col < cols; ++col) {
                 const uint32_t h1 = hash2D(uint32_t(col + 3), uint32_t(row + 7), 0xF1057u);
                 const uint32_t h2 = hash2D(uint32_t(col + 11), uint32_t(row + 19), 0xC01Du);
                 const qreal fx = rect.left() + (col * step) + qreal(h1 % step);
                 const qreal fy = rect.top() + (row * step) + qreal(h2 % step);
-                const qreal rad = (h1 & 3u) == 0u ? 1.8 : 1.05;
+                const qreal rad = (h1 & 3u) == 0u ? 1.55 : 0.95;
                 QColor c = fleckCol;
-                c.setAlpha(qRound(c.alpha() * (0.45 + 0.55 * qreal((h2 >> 8) & 0xFFu) / 255.0)));
+                c.setAlpha(qRound(c.alpha() * (0.40 + 0.60 * qreal((h2 >> 8) & 0xFFu) / 255.0)));
                 painter->setBrush(c);
                 painter->drawEllipse(QPointF(fx, fy), rad, rad);
             }
         }
-    }
-
-    // 2. Delicate corner frost crystals fading inward along left & right edges (text zone stays 100% clear)
-    if (drawCornerFrost) {
-        painter->save();
-        if (!clipPath.isEmpty()) {
-            painter->setClipPath(clipPath, Qt::IntersectClip);
-        } else {
-            painter->setClipRect(rect, Qt::IntersectClip);
-        }
-
-        const qreal frostSpan = qMin(46.0, rect.width() * 0.20);
-        const QColor frostWhite = darkSurface ? QColor(228, 240, 255, 68) : QColor(120, 162, 205, 52);
-
-        // Soft edge vignette glow
-        QLinearGradient leftGlow(rect.topLeft(), QPointF(rect.left() + frostSpan, rect.top()));
-        leftGlow.setColorAt(0.0, QColor(frostWhite.red(), frostWhite.green(), frostWhite.blue(), darkSurface ? 48 : 34));
-        leftGlow.setColorAt(1.0, Qt::transparent);
-        painter->fillRect(QRectF(rect.left(), rect.top(), frostSpan, rect.height()), leftGlow);
-
-        QLinearGradient rightGlow(rect.topRight(), QPointF(rect.right() - frostSpan, rect.top()));
-        rightGlow.setColorAt(0.0, QColor(frostWhite.red(), frostWhite.green(), frostWhite.blue(), darkSurface ? 48 : 34));
-        rightGlow.setColorAt(1.0, Qt::transparent);
-        painter->fillRect(QRectF(rect.right() - frostSpan, rect.top(), frostSpan, rect.height()), rightGlow);
-
-        // Delicate 6-point crystal rosettes & organic frosted speckles on both ends
-        auto drawCrystalCluster = [&](qreal anchorX, qreal dir) {
-            auto drawStar = [&](const QPointF &center, qreal rad, int alpha) {
-                painter->setPen(QPen(QColor(frostWhite.red(), frostWhite.green(), frostWhite.blue(), alpha),
-                                     0.85, Qt::SolidLine, Qt::RoundCap));
-                for (int k = 0; k < 6; ++k) {
-                    const qreal ang = k * (M_PI / 3.0);
-                    const QPointF tip(center.x() + std::cos(ang) * rad, center.y() + std::sin(ang) * rad);
-                    painter->drawLine(center, tip);
-                    if (rad >= 5.0) {
-                        const QPointF mid(center.x() + std::cos(ang) * rad * 0.62,
-                                          center.y() + std::sin(ang) * rad * 0.62);
-                        painter->drawLine(mid, QPointF(mid.x() + std::cos(ang + 0.65) * rad * 0.30,
-                                                       mid.y() + std::sin(ang + 0.65) * rad * 0.30));
-                        painter->drawLine(mid, QPointF(mid.x() + std::cos(ang - 0.65) * rad * 0.30,
-                                                       mid.y() + std::sin(ang - 0.65) * rad * 0.30));
-                    }
-                }
-            };
-
-            const int stars = rect.height() >= 32.0 ? 3 : 2;
-            for (int i = 0; i < stars; ++i) {
-                const uint32_t h = hash2D(uint32_t(i + 5), dir > 0 ? 11u : 23u, 0x1CE0u);
-                const qreal sx = anchorX + dir * (6.0 + qreal(h % int(qMax(8.0, frostSpan * 0.58))));
-                const qreal sy = rect.top() + 5.0 + qreal((h >> 7) % int(qMax(6.0, rect.height() - 10.0)));
-                const qreal rad = 3.5 + qreal((h >> 15) % 4u);
-                drawStar(QPointF(sx, sy), rad, darkSurface ? 96 : 72);
-            }
-
-            // Tiny frosted dust speckles near the edge
-            painter->setPen(Qt::NoPen);
-            for (int s = 0; s < 14; ++s) {
-                const uint32_t hs = hash2D(uint32_t(s + 30), dir > 0 ? 5u : 9u, 0x5A0Fu);
-                const qreal sx = anchorX + dir * (2.0 + qreal(hs % int(qMax(6.0, frostSpan * 0.85))));
-                const qreal sy = rect.top() + 2.0 + qreal((hs >> 8) % int(qMax(4.0, rect.height() - 4.0)));
-                const int alpha = qRound((darkSurface ? 110 : 80) * (1.0 - qAbs(sx - anchorX) / qMax(1.0, frostSpan)));
-                painter->setBrush(QColor(frostWhite.red(), frostWhite.green(), frostWhite.blue(), qMax(12, alpha)));
-                painter->drawEllipse(QPointF(sx, sy), (s & 3) == 0 ? 1.15 : 0.75, (s & 3) == 0 ? 1.15 : 0.75);
-            }
-        };
-
-        drawCrystalCluster(rect.left() + 1.0, 1.0);
-        drawCrystalCluster(rect.right() - 1.0, -1.0);
         painter->restore();
     }
 
-    // 3. Soft wavy snow-drift cap perched inside the top rim (never clipped by widget bounds)
+    if (!drawCornerFrost && !drawSnowCap) {
+        return;
+    }
+
+    painter->save();
+    if (!clipPath.isEmpty()) {
+        painter->setClipPath(clipPath, Qt::IntersectClip);
+    } else {
+        painter->setClipRect(rect, Qt::IntersectClip);
+    }
+
+    // 2. Fast blit of cached DPR-aware corner frost sprites (zero per-paint sin/cos math)
+    if (drawCornerFrost) {
+        const int hBucket = qBound(16, (qRound(rect.height()) + 7) & ~7, 64);
+        const QPixmap leftPm = cachedFrostCorner(hBucket, dpr, darkSurface, false, subtleContent);
+        const QPixmap rightPm = cachedFrostCorner(hBucket, dpr, darkSurface, true, subtleContent);
+        const qreal spriteW = leftPm.width() / leftPm.devicePixelRatio();
+        const qreal drawW = qMin(spriteW, rect.width() * 0.25);
+        const QRectF leftDst(rect.left(), rect.top(), drawW, rect.height());
+        const QRectF rightDst(rect.right() - drawW, rect.top(), drawW, rect.height());
+        painter->drawPixmap(leftDst, leftPm, QRectF(0, 0, drawW * leftPm.devicePixelRatio(), leftPm.height()));
+        painter->drawPixmap(rightDst, rightPm, QRectF((spriteW - drawW) * rightPm.devicePixelRatio(), 0,
+                                                      drawW * rightPm.devicePixelRatio(), rightPm.height()));
+    }
+
+    // 3. Fast blit of cached wavy snow-cap rim inside the top edge
     if (drawSnowCap && rect.width() >= 48.0) {
-        if (!clipPath.isEmpty()) {
-            painter->setClipPath(clipPath, Qt::IntersectClip);
-        }
-        const qreal startX = rect.left() + 2.0;
-        const qreal endX = rect.right() - 2.0;
-        const qreal span = qMax(12.0, endX - startX);
-        const qreal baseH = qMin(5.2, qMax(3.2, rect.height() * 0.14));
-
-        QPainterPath snow;
-        snow.moveTo(startX, rect.top());
-        snow.lineTo(endX, rect.top());
-        const int segs = qBound(8, int(span / 22.0), 24);
-        for (int i = segs; i >= 0; --i) {
-            const qreal t = qreal(i) / segs;
-            const qreal x = startX + span * t;
-            const qreal edgeFade = 0.35 + 0.65 * std::sin(t * M_PI);
-            const qreal wave = 0.68 + 0.32 * std::sin(t * M_PI * qMax(2.0, span / 48.0));
-            const qreal y = rect.top() + baseH * wave * edgeFade;
-            if (i == segs) {
-                snow.lineTo(x, y);
-            } else {
-                const qreal nextX = startX + span * (qreal(i + 1) / segs);
-                snow.quadTo((nextX + x) * 0.5, y + 0.7, x, y - 0.5);
-            }
-        }
-        snow.closeSubpath();
-
-        QLinearGradient sg(QPointF(0, rect.top()), QPointF(0, rect.top() + baseH + 1.0));
-        if (darkSurface) {
-            sg.setColorAt(0.0, QColor(238, 245, 255, 232));
-            sg.setColorAt(0.68, QColor(202, 218, 238, 218));
-            sg.setColorAt(1.0, QColor(172, 194, 222, 165));
-        } else {
-            sg.setColorAt(0.0, QColor(255, 255, 255, 245));
-            sg.setColorAt(0.70, QColor(228, 238, 250, 225));
-            sg.setColorAt(1.0, QColor(196, 216, 238, 175));
-        }
-        painter->setPen(Qt::NoPen);
-        painter->setBrush(sg);
-        painter->drawPath(snow);
+        const int wBucket = qBound(64, (qRound(rect.width()) + 31) & ~31, 640);
+        const QPixmap capPm = cachedSnowCap(wBucket, dpr, darkSurface, subtleContent);
+        const qreal capH = capPm.height() / capPm.devicePixelRatio();
+        painter->drawPixmap(QRectF(rect.left(), rect.top(), rect.width(), capH),
+                            capPm, QRectF(0, 0, capPm.width(), capPm.height()));
     }
 
     painter->restore();

@@ -46,7 +46,8 @@ public:
                                  bool darkSurface,
                                  bool drawSnowCap = true,
                                  bool drawCornerFrost = true,
-                                 bool drawSnowFlecks = false) const;
+                                 bool drawSnowFlecks = false,
+                                 bool subtleContent = true) const;
 
     // Paints per-surface configured texture inside clipPath (or rect) with optional
     // window-anchored seamless tiling, deference attenuation, and palette-aware SVG colorization.
@@ -110,9 +111,38 @@ private:
                             k.darkSurface, k.palHighlightRgb, k.customPathHash);
     }
 
+    struct FrostCacheKey {
+        int kind = 0;       // 0 = corner sprite, 1 = snow cap strip
+        int sizeBucket = 0; // height bucket (corner) or width bucket (snow cap)
+        int dprBucket = 100;
+        bool darkSurface = false;
+        bool rightSide = false;
+        bool subtle = true;
+
+        bool operator==(const FrostCacheKey &o) const noexcept
+        {
+            return kind == o.kind
+                   && sizeBucket == o.sizeBucket
+                   && dprBucket == o.dprBucket
+                   && darkSurface == o.darkSurface
+                   && rightSide == o.rightSide
+                   && subtle == o.subtle;
+        }
+    };
+
+    friend inline size_t qHash(const FrostCacheKey &k, size_t seed) noexcept
+    {
+        return ::qHashMulti(seed, k.kind, k.sizeBucket, k.dprBucket,
+                            k.darkSurface, k.rightSide, k.subtle);
+    }
+
+    QPixmap cachedFrostCorner(int heightBucket, qreal dpr, bool darkSurface, bool rightSide, bool subtle) const;
+    QPixmap cachedSnowCap(int widthBucket, qreal dpr, bool darkSurface, bool subtle) const;
+
     TextureSettings m_settings;
     bool m_highContrast = false;
     mutable QHash<TileCacheKey, QPixmap> m_tileCache;
+    mutable QHash<FrostCacheKey, QPixmap> m_frostCache;
 };
 
 } // namespace Kute

@@ -492,7 +492,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
             painter->drawPath(path);
         }
         if (enabled) {
-            m_texture.paintWinterFrostOverlay(painter, r, roundedRectPath(r, radius), isDark, primaryProminent, true, false);
+            m_texture.paintWinterFrostOverlay(painter, r, roundedRectPath(r, radius), isDark, primaryProminent, true, false, true);
         }
         painter->restore();
         return;
@@ -519,6 +519,9 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         painter->setRenderHint(QPainter::Antialiasing, true);
         painter->fillPath(path, enabled ? m_texture.makeGradientBrush(r, fill, sunken, 1.0) : QBrush(fill));
         m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, 1.0, widget, &pal);
+        if (enabled) {
+            m_texture.paintWinterFrostOverlay(painter, r, path, isDark, false, true, false, true);
+        }
         paintSpecularSheen(painter, r, path, sunken);
         if (!sunken && enabled) {
             paintTopInnerHighlight(painter, r, path, isDark);
@@ -552,7 +555,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         m_texture.paintSurfaceTexture(painter, r, SurfaceInputs, fill, path, 0.65, widget, &pal);
         painter->setPen(QPen(borderColor(pal, focusAmt, hoverAmt, enabled), focusAmt > 0.2 ? penW * 1.4 : penW));
         painter->drawPath(path);
-        m_texture.paintWinterFrostOverlay(painter, r, path, isDark, true, true, false);
+        m_texture.paintWinterFrostOverlay(painter, r, path, isDark, true, true, false, true);
         painter->restore();
         return;
     }
@@ -576,6 +579,9 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         painter->setPen(QPen(borderColor(pal, 0.0, 0.0, enabled), penW));
         painter->setBrush(Qt::NoBrush);
         painter->drawPath(path);
+        if (element == PE_FrameTabWidget || element == PE_FrameGroupBox) {
+            m_texture.paintWinterFrostOverlay(painter, r, path, isDark, true, false, false, false);
+        }
         painter->restore();
         return;
     }
@@ -600,7 +606,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         m_texture.paintSurfaceTexture(painter, r, SurfaceMenus, bg, path, 1.1, widget, &pal);
         painter->setPen(QPen(borderColor(pal, 0.0, 0.0, true), penW));
         painter->drawPath(path);
-        m_texture.paintWinterFrostOverlay(painter, r, path, isDark, true, true, false);
+        m_texture.paintWinterFrostOverlay(painter, r, path, isDark, true, true, false, true);
         painter->restore();
         return;
     }
@@ -639,6 +645,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         painter->save();
         painter->fillRect(r, m_texture.makeGradientBrush(r, bg, false, 0.30));
         m_texture.paintSurfaceTexture(painter, r, SurfaceToolbars, bg, QPainterPath(), 0.9, widget, &pal);
+        m_texture.paintWinterFrostOverlay(painter, r, QPainterPath(), isDark, false, true, false, true);
         painter->setPen(QPen(borderColor(pal, 0.0, 0.0, true), penW));
         painter->drawLine(r.topLeft(), r.topRight());
         painter->restore();
@@ -1055,6 +1062,9 @@ void KuteStyle::drawControl(ControlElement element,
 
         painter->fillPath(path, m_texture.makeGradientBrush(r, fill, false, selected ? 0.85 : 0.35));
         m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, 0.9, widget, &pal);
+        if (selected) {
+            m_texture.paintWinterFrostOverlay(painter, r, path, pal.color(QPalette::Window).lightnessF() < 0.5, false, true, false, true);
+        }
         painter->setPen(QPen(borderColor(pal, 0.0, hovered ? 0.9 : 0.0, true), penW));
         painter->drawPath(path);
 
@@ -1397,6 +1407,7 @@ void KuteStyle::drawControl(ControlElement element,
         painter->save();
         painter->fillRect(r, bg);
         m_texture.paintSurfaceTexture(painter, r, SurfaceToolbars, bg, QPainterPath(), 1.0, widget, &pal);
+        m_texture.paintWinterFrostOverlay(painter, r, QPainterPath(), pal.color(QPalette::Window).lightnessF() < 0.5, true, true, false, true);
         painter->setPen(QPen(borderColor(pal, 0.0, 0.0, true), penW));
         painter->drawLine(r.bottomLeft(), r.bottomRight());
         QFont f = painter->font();
