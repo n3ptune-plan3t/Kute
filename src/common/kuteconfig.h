@@ -76,6 +76,11 @@ enum class GradientFillMode : int {
     Radial = 4
 };
 
+enum class SeasonalEffect : int {
+    None = 0,
+    WinterFrost = 1
+};
+
 // Material profile for either the global default or a specific surface override
 struct TextureProfile {
     TextureType type = TextureType::PaperGrain;
@@ -105,6 +110,7 @@ struct TextureSettings {
     qreal sheenStrength = 0.06;
     GradientFillMode gradientMode = GradientFillMode::Vertical;
     qreal gradientStrength = 0.06;
+    SeasonalEffect seasonalEffect = SeasonalEffect::None; // Opt-in zero-idle-cost edge frost & snow cap
     bool flatToolbars = true;
     bool slimScrollBars = true;
     bool windowAnchoredTiling = true; // Seamless tiling across child widgets
@@ -231,6 +237,8 @@ public:
     static TextureTiling textureTilingFromString(const QString &name);
     static QString gradientModeToString(GradientFillMode mode);
     static GradientFillMode gradientModeFromString(const QString &name);
+    static QString seasonalEffectToString(SeasonalEffect effect);
+    static SeasonalEffect seasonalEffectFromString(const QString &name);
     static QString surfaceFlagToKey(TextureSurfaceFlag flag);
 
     static void registerStyleInstance(StyleInstance *instance);

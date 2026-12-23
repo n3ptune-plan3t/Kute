@@ -208,6 +208,24 @@ GradientFillMode Config::gradientModeFromString(const QString &name)
     return GradientFillMode::Vertical;
 }
 
+QString Config::seasonalEffectToString(SeasonalEffect effect)
+{
+    switch (effect) {
+    case SeasonalEffect::None:        return QStringLiteral("none");
+    case SeasonalEffect::WinterFrost: return QStringLiteral("winter_frost");
+    }
+    return QStringLiteral("none");
+}
+
+SeasonalEffect Config::seasonalEffectFromString(const QString &name)
+{
+    const QString n = name.trimmed().toLower();
+    if (n == QStringLiteral("winter_frost") || n == QStringLiteral("frost") || n == QStringLiteral("winter")) {
+        return SeasonalEffect::WinterFrost;
+    }
+    return SeasonalEffect::None;
+}
+
 QString Config::surfaceFlagToKey(TextureSurfaceFlag flag)
 {
     switch (flag) {
@@ -304,6 +322,8 @@ ThemeSettings Config::load()
     s.texture.gradientMode = gradientModeFromString(
         ini.value(QStringLiteral("gradient_mode"), gradientModeToString(s.texture.gradientMode)).toString());
     s.texture.gradientStrength = qBound(0.0, ini.value(QStringLiteral("gradient_strength"), s.texture.gradientStrength).toDouble(), 0.30);
+    s.texture.seasonalEffect = seasonalEffectFromString(
+        ini.value(QStringLiteral("seasonal_effect"), seasonalEffectToString(s.texture.seasonalEffect)).toString());
     s.texture.flatToolbars = ini.value(QStringLiteral("flat_toolbars"), s.texture.flatToolbars).toBool();
     s.texture.slimScrollBars = ini.value(QStringLiteral("slim_scrollbars"), s.texture.slimScrollBars).toBool();
     s.texture.windowAnchoredTiling = ini.value(QStringLiteral("window_anchored_tiling"), s.texture.windowAnchoredTiling).toBool();
@@ -466,6 +486,7 @@ bool Config::save(const ThemeSettings &s)
     ini.setValue(QStringLiteral("sheen_strength"), s.texture.sheenStrength);
     ini.setValue(QStringLiteral("gradient_mode"), gradientModeToString(s.texture.gradientMode));
     ini.setValue(QStringLiteral("gradient_strength"), s.texture.gradientStrength);
+    ini.setValue(QStringLiteral("seasonal_effect"), seasonalEffectToString(s.texture.seasonalEffect));
     ini.setValue(QStringLiteral("flat_toolbars"), s.texture.flatToolbars);
     ini.setValue(QStringLiteral("slim_scrollbars"), s.texture.slimScrollBars);
     ini.setValue(QStringLiteral("window_anchored_tiling"), s.texture.windowAnchoredTiling);

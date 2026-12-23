@@ -38,6 +38,16 @@ public:
                              bool sunken = false,
                              qreal strengthScale = 1.0) const;
 
+    // Opt-in zero-idle-cost Winter Frost decorative overlay (snow-cap ridge + delicate edge ice crystals).
+    // Automatically no-ops when seasonalEffect == None or highContrast == true.
+    void paintWinterFrostOverlay(QPainter *painter,
+                                 const QRectF &rect,
+                                 const QPainterPath &clipPath,
+                                 bool darkSurface,
+                                 bool drawSnowCap = true,
+                                 bool drawCornerFrost = true,
+                                 bool drawSnowFlecks = false) const;
+
     // Paints per-surface configured texture inside clipPath (or rect) with optional
     // window-anchored seamless tiling, deference attenuation, and palette-aware SVG colorization.
     void paintSurfaceTexture(QPainter *painter,

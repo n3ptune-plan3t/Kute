@@ -416,6 +416,9 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
             }
             painter->fillRect(r, m_texture.makeGradientBrush(r, bg, false, 0.25));
             m_texture.paintSurfaceTexture(painter, r, SurfaceWindow, bg, QPainterPath(), 1.0, widget, &pal);
+            if (widget->isWindow()) {
+                m_texture.paintWinterFrostOverlay(painter, r, QPainterPath(), isDark, false, false, true);
+            }
             return;
         }
         QProxyStyle::drawPrimitive(element, option, painter, widget);
@@ -488,6 +491,9 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
             painter->setBrush(Qt::NoBrush);
             painter->drawPath(path);
         }
+        if (enabled) {
+            m_texture.paintWinterFrostOverlay(painter, r, roundedRectPath(r, radius), isDark, primaryProminent, true, false);
+        }
         painter->restore();
         return;
     }
@@ -546,6 +552,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         m_texture.paintSurfaceTexture(painter, r, SurfaceInputs, fill, path, 0.65, widget, &pal);
         painter->setPen(QPen(borderColor(pal, focusAmt, hoverAmt, enabled), focusAmt > 0.2 ? penW * 1.4 : penW));
         painter->drawPath(path);
+        m_texture.paintWinterFrostOverlay(painter, r, path, isDark, true, true, false);
         painter->restore();
         return;
     }
@@ -593,6 +600,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         m_texture.paintSurfaceTexture(painter, r, SurfaceMenus, bg, path, 1.1, widget, &pal);
         painter->setPen(QPen(borderColor(pal, 0.0, 0.0, true), penW));
         painter->drawPath(path);
+        m_texture.paintWinterFrostOverlay(painter, r, path, isDark, true, true, false);
         painter->restore();
         return;
     }

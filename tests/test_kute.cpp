@@ -205,7 +205,7 @@ QPixmap renderShowcase(const QString &schemePath, const QString &titleText)
     lay->addWidget(tabs);
 
     auto *statusBar = new QStatusBar(&win);
-    statusBar->showMessage(QStringLiteral("Ready — Kute 0.1.3 (Unified Menu, Tab & Button Sizing)"));
+    statusBar->showMessage(QStringLiteral("Ready — Kute 0.1.4 (Unified Menu, Tab & Button Sizing)"));
     lay->addWidget(statusBar);
 
     win.show();
@@ -873,7 +873,7 @@ private slots:
     {
         const QPixmap darkShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors"),
-            QStringLiteral("Kute 0.1.3 — Kute Dark (Unified Compact Bar Rhythm)")
+            QStringLiteral("Kute 0.1.4 — Kute Dark (Unified Compact Bar Rhythm)")
         );
         QVERIFY(!darkShot.isNull());
         const QString darkOut = qEnvironmentVariable("KUTE_PREVIEW_DARK_OUT");
@@ -883,7 +883,7 @@ private slots:
 
         const QPixmap lightShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteLight.colors"),
-            QStringLiteral("Kute 0.1.3 — Kute Light (Unified Compact Bar Rhythm)")
+            QStringLiteral("Kute 0.1.4 — Kute Light (Unified Compact Bar Rhythm)")
         );
         QVERIFY(!lightShot.isNull());
         const QString lightOut = qEnvironmentVariable("KUTE_PREVIEW_LIGHT_OUT");
@@ -973,6 +973,67 @@ private slots:
         engine.setHighContrast(true);
         QCOMPARE(engine.isGradientActive(), false);
         QCOMPARE(engine.makeGradientBrush(r, base).style(), Qt::SolidPattern);
+    }
+
+    void testSeasonalWinterFrostEffect()
+    {
+        QCOMPARE(Config::seasonalEffectToString(SeasonalEffect::None), QStringLiteral("none"));
+        QCOMPARE(Config::seasonalEffectToString(SeasonalEffect::WinterFrost), QStringLiteral("winter_frost"));
+        QCOMPARE(Config::seasonalEffectFromString(QStringLiteral("winter_frost")), SeasonalEffect::WinterFrost);
+        QCOMPARE(Config::seasonalEffectFromString(QStringLiteral("none")), SeasonalEffect::None);
+
+        const TextureSettings defaults;
+        QCOMPARE(defaults.seasonalEffect, SeasonalEffect::None);
+
+        // Render an opt-in Winter Frost preview for visual verification
+        const QString darkScheme = QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors");
+        KdeDecorationColors deco;
+        const auto palOpt = KdeColorScheme::loadPalette(darkScheme, &deco);
+        QVERIFY(palOpt.has_value());
+        const QPalette pal = *palOpt;
+        qApp->setPalette(pal);
+
+        auto *style = new KuteStyle();
+        TextureSettings ts;
+        ts.type = TextureType::PaperGrain;
+        ts.opacity = 0.06;
+        ts.cornerRadius = 10;
+        ts.gradientMode = GradientFillMode::Vertical;
+        ts.gradientStrength = 0.06;
+        ts.seasonalEffect = SeasonalEffect::WinterFrost;
+        ts.surfaceMask = SurfaceAll;
+        style->setTextureSettings(ts);
+        qApp->setStyle(style);
+
+        QWidget win;
+        win.setPalette(pal);
+        win.setAutoFillBackground(true);
+        win.resize(560, 220);
+        auto *lay = new QVBoxLayout(&win);
+        lay->setContentsMargins(20, 20, 20, 20);
+        lay->setSpacing(14);
+        auto *title = new QLabel(QStringLiteral("Kute 0.1.4 — Winter Frost Edge Effect (Opt-In, Zero Idle CPU)"), &win);
+        QFont tf = title->font(); tf.setBold(true); title->setFont(tf);
+        lay->addWidget(title);
+        auto *input = new QLineEdit(&win);
+        input->setText(QStringLiteral("Ask a question or create something"));
+        input->setMinimumHeight(40);
+        lay->addWidget(input);
+        auto *btnRow = new QHBoxLayout();
+        auto *sec = new QPushButton(QStringLiteral("Secondary"), &win);
+        auto *pri = new QPushButton(QStringLiteral("Primary Action"), &win);
+        pri->setDefault(true);
+        btnRow->addWidget(sec);
+        btnRow->addWidget(pri);
+        lay->addLayout(btnRow);
+        win.show();
+        QTest::qWait(25);
+        const QPixmap frostShot = win.grab();
+        QVERIFY(!frostShot.isNull());
+        const QString frostOut = qEnvironmentVariable("KUTE_PREVIEW_FROST_OUT");
+        if (!frostOut.isEmpty()) {
+            QVERIFY(frostShot.save(frostOut));
+        }
     }
 };
 

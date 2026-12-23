@@ -334,6 +334,11 @@ QWidget *ConfigWindow::buildTextureTab()
     gradRow->addWidget(m_gradientStrengthSpin);
     form->addRow(QStringLiteral("Gradient Fill:"), gradRow);
 
+    m_seasonalEffectCombo = new QComboBox(page);
+    m_seasonalEffectCombo->addItem(QStringLiteral("None (Standard Clean)"), int(SeasonalEffect::None));
+    m_seasonalEffectCombo->addItem(QStringLiteral("Winter Frost (Snow Cap + Edge Crystals)"), int(SeasonalEffect::WinterFrost));
+    form->addRow(QStringLiteral("Seasonal Edge Effect:"), m_seasonalEffectCombo);
+
     auto *surfBox = new QGroupBox(QStringLiteral("Textured Surfaces"), page);
     auto *surfLay = new QHBoxLayout(surfBox);
     m_surfWindowCheck = new QCheckBox(QStringLiteral("Windows"), surfBox);
@@ -390,6 +395,7 @@ QWidget *ConfigWindow::buildTextureTab()
     connect(m_texBlendCombo, &QComboBox::currentIndexChanged, this, &ConfigWindow::updateLivePreview);
     connect(m_gradientModeCombo, &QComboBox::currentIndexChanged, this, &ConfigWindow::updateLivePreview);
     connect(m_gradientStrengthSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &ConfigWindow::updateLivePreview);
+    connect(m_seasonalEffectCombo, &QComboBox::currentIndexChanged, this, &ConfigWindow::updateLivePreview);
     connect(m_texTilingCombo, &QComboBox::currentIndexChanged, this, &ConfigWindow::updateLivePreview);
     connect(m_texScaleSpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &ConfigWindow::updateLivePreview);
     connect(m_cornerRadiusSpin, &QSpinBox::valueChanged, this, &ConfigWindow::updateLivePreview);
@@ -951,6 +957,8 @@ void ConfigWindow::loadIntoUi()
     const int gradIdx = m_gradientModeCombo->findData(int(m_settings.texture.gradientMode));
     m_gradientModeCombo->setCurrentIndex(gradIdx >= 0 ? gradIdx : 1);
     m_gradientStrengthSpin->setValue(m_settings.texture.gradientStrength);
+    const int seaIdx = m_seasonalEffectCombo->findData(int(m_settings.texture.seasonalEffect));
+    m_seasonalEffectCombo->setCurrentIndex(seaIdx >= 0 ? seaIdx : 0);
 
     m_surfWindowCheck->setChecked(m_settings.texture.surfaceMask & SurfaceWindow);
     m_surfControlsCheck->setChecked(m_settings.texture.surfaceMask & SurfaceControls);
@@ -1040,6 +1048,7 @@ ThemeSettings ConfigWindow::collectFromUi() const
     s.texture.sheenStrength = m_sheenSpin->value();
     s.texture.gradientMode = static_cast<GradientFillMode>(m_gradientModeCombo->currentData().toInt());
     s.texture.gradientStrength = m_gradientStrengthSpin->value();
+    s.texture.seasonalEffect = static_cast<SeasonalEffect>(m_seasonalEffectCombo->currentData().toInt());
 
     unsigned int mask = SurfaceNone;
     if (m_surfWindowCheck->isChecked()) mask |= SurfaceWindow;
