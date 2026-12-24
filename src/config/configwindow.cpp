@@ -319,6 +319,20 @@ QWidget *ConfigWindow::buildTextureTab()
     m_sheenSpin->setSingleStep(0.02);
     form->addRow(QStringLiteral("Specular Sheen:"), m_sheenSpin);
 
+    m_surfaceTintSpin = new QDoubleSpinBox(page);
+    m_surfaceTintSpin->setRange(0.0, 0.12);
+    m_surfaceTintSpin->setSingleStep(0.01);
+    m_surfaceTintSpin->setDecimals(3);
+    form->addRow(QStringLiteral("Surface Accent Tint (Pastel):"), m_surfaceTintSpin);
+
+    auto *matRow = new QHBoxLayout();
+    m_wellShadowsCheck = new QCheckBox(QStringLiteral("Recessed Well Inner Shadows"), page);
+    m_pointerGlowCheck = new QCheckBox(QStringLiteral("Pointer-Lit Glaze Hover"), page);
+    matRow->addWidget(m_wellShadowsCheck);
+    matRow->addWidget(m_pointerGlowCheck);
+    matRow->addStretch();
+    form->addRow(QStringLiteral("Tactile Materials:"), matRow);
+
     auto *gradRow = new QHBoxLayout();
     m_gradientModeCombo = new QComboBox(page);
     m_gradientModeCombo->addItem(QStringLiteral("None (Flat Solid)"), int(GradientFillMode::None));
@@ -420,6 +434,9 @@ QWidget *ConfigWindow::buildTextureTab()
     connect(m_scrollbarRadiusSpin, &QSpinBox::valueChanged, this, &ConfigWindow::updateLivePreview);
     connect(m_borderContrastSpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &ConfigWindow::updateLivePreview);
     connect(m_sheenSpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &ConfigWindow::updateLivePreview);
+    connect(m_surfaceTintSpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &ConfigWindow::updateLivePreview);
+    connect(m_wellShadowsCheck, &QCheckBox::toggled, this, &ConfigWindow::updateLivePreview);
+    connect(m_pointerGlowCheck, &QCheckBox::toggled, this, &ConfigWindow::updateLivePreview);
     connect(m_surfWindowCheck, &QCheckBox::toggled, this, &ConfigWindow::updateLivePreview);
     connect(m_surfControlsCheck, &QCheckBox::toggled, this, &ConfigWindow::updateLivePreview);
     connect(m_surfMenusCheck, &QCheckBox::toggled, this, &ConfigWindow::updateLivePreview);
@@ -974,6 +991,9 @@ void ConfigWindow::loadIntoUi()
     m_scrollbarRadiusSpin->setValue(m_settings.texture.scrollbarRadius);
     m_borderContrastSpin->setValue(m_settings.texture.borderContrast);
     m_sheenSpin->setValue(m_settings.texture.sheenStrength);
+    m_surfaceTintSpin->setValue(m_settings.texture.surfaceTintStrength);
+    m_wellShadowsCheck->setChecked(m_settings.texture.wellInnerShadows);
+    m_pointerGlowCheck->setChecked(m_settings.texture.pointerGlow);
     const int gradIdx = m_gradientModeCombo->findData(int(m_settings.texture.gradientMode));
     m_gradientModeCombo->setCurrentIndex(gradIdx >= 0 ? gradIdx : 1);
     m_gradientStrengthSpin->setValue(m_settings.texture.gradientStrength);
@@ -1069,6 +1089,9 @@ ThemeSettings ConfigWindow::collectFromUi() const
     s.texture.scrollbarRadius = m_scrollbarRadiusSpin->value();
     s.texture.borderContrast = m_borderContrastSpin->value();
     s.texture.sheenStrength = m_sheenSpin->value();
+    s.texture.surfaceTintStrength = m_surfaceTintSpin->value();
+    s.texture.wellInnerShadows = m_wellShadowsCheck->isChecked();
+    s.texture.pointerGlow = m_pointerGlowCheck->isChecked();
     s.texture.gradientMode = static_cast<GradientFillMode>(m_gradientModeCombo->currentData().toInt());
     s.texture.gradientStrength = m_gradientStrengthSpin->value();
     s.texture.seasonalEffect = static_cast<SeasonalEffect>(m_seasonalEffectCombo->currentData().toInt());

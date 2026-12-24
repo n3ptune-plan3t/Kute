@@ -110,6 +110,9 @@ struct TextureSettings {
     int scrollbarRadius = 6;
     qreal borderContrast = 1.0;
     qreal sheenStrength = 0.06;
+    qreal surfaceTintStrength = 0.035;                    // 0.0..0.12 accent-tinted Pastel base surfaces
+    bool wellInnerShadows = true;                         // Recessed Wells with soft top inner shadow + hairline
+    bool pointerGlow = true;                              // Pointer-lit Glaze hover bloom on interactive controls
     GradientFillMode gradientMode = GradientFillMode::Vertical;
     qreal gradientStrength = 0.06;
     SeasonalEffect seasonalEffect = SeasonalEffect::None; // Opt-in zero-idle-cost edge frost & snow cap

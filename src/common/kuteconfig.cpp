@@ -319,6 +319,9 @@ ThemeSettings Config::load()
     s.texture.scrollbarRadius = qBound(0, ini.value(QStringLiteral("scrollbar_radius"), s.texture.scrollbarRadius).toInt(), 16);
     s.texture.borderContrast = qBound(0.3, ini.value(QStringLiteral("border_contrast"), s.texture.borderContrast).toDouble(), 2.0);
     s.texture.sheenStrength = qBound(0.0, ini.value(QStringLiteral("sheen_strength"), s.texture.sheenStrength).toDouble(), 0.35);
+    s.texture.surfaceTintStrength = qBound(0.0, ini.value(QStringLiteral("surface_tint_strength"), s.texture.surfaceTintStrength).toDouble(), 0.12);
+    s.texture.wellInnerShadows = ini.value(QStringLiteral("well_inner_shadows"), s.texture.wellInnerShadows).toBool();
+    s.texture.pointerGlow = ini.value(QStringLiteral("pointer_glow"), s.texture.pointerGlow).toBool();
     s.texture.gradientMode = gradientModeFromString(
         ini.value(QStringLiteral("gradient_mode"), gradientModeToString(s.texture.gradientMode)).toString());
     s.texture.gradientStrength = qBound(0.0, ini.value(QStringLiteral("gradient_strength"), s.texture.gradientStrength).toDouble(), 0.30);
@@ -487,6 +490,9 @@ bool Config::save(const ThemeSettings &s)
     ini.setValue(QStringLiteral("scrollbar_radius"), s.texture.scrollbarRadius);
     ini.setValue(QStringLiteral("border_contrast"), s.texture.borderContrast);
     ini.setValue(QStringLiteral("sheen_strength"), s.texture.sheenStrength);
+    ini.setValue(QStringLiteral("surface_tint_strength"), s.texture.surfaceTintStrength);
+    ini.setValue(QStringLiteral("well_inner_shadows"), s.texture.wellInnerShadows);
+    ini.setValue(QStringLiteral("pointer_glow"), s.texture.pointerGlow);
     ini.setValue(QStringLiteral("gradient_mode"), gradientModeToString(s.texture.gradientMode));
     ini.setValue(QStringLiteral("gradient_strength"), s.texture.gradientStrength);
     ini.setValue(QStringLiteral("seasonal_effect"), seasonalEffectToString(s.texture.seasonalEffect));

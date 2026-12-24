@@ -205,7 +205,7 @@ QPixmap renderShowcase(const QString &schemePath, const QString &titleText)
     lay->addWidget(tabs);
 
     auto *statusBar = new QStatusBar(&win);
-    statusBar->showMessage(QStringLiteral("Ready — Kute 0.1.6.1 (Unified Menu, Tab & Button Sizing)"));
+    statusBar->showMessage(QStringLiteral("Ready — Kute 0.2.0 (Unified Menu, Tab & Button Sizing)"));
     lay->addWidget(statusBar);
 
     win.show();
@@ -873,7 +873,7 @@ private slots:
     {
         const QPixmap darkShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors"),
-            QStringLiteral("Kute 0.1.6.1 — Kute Dark (Unified Compact Bar Rhythm)")
+            QStringLiteral("Kute 0.2.0 — Kute Dark (Unified Compact Bar Rhythm)")
         );
         QVERIFY(!darkShot.isNull());
         const QString darkOut = qEnvironmentVariable("KUTE_PREVIEW_DARK_OUT");
@@ -883,7 +883,7 @@ private slots:
 
         const QPixmap lightShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteLight.colors"),
-            QStringLiteral("Kute 0.1.6.1 — Kute Light (Unified Compact Bar Rhythm)")
+            QStringLiteral("Kute 0.2.0 — Kute Light (Unified Compact Bar Rhythm)")
         );
         QVERIFY(!lightShot.isNull());
         const QString lightOut = qEnvironmentVariable("KUTE_PREVIEW_LIGHT_OUT");
@@ -1012,7 +1012,7 @@ private slots:
         auto *lay = new QVBoxLayout(&win);
         lay->setContentsMargins(20, 20, 20, 20);
         lay->setSpacing(14);
-        auto *title = new QLabel(QStringLiteral("Kute 0.1.6.1 — Winter Frost Edge Effect (Opt-In, Zero Idle CPU)"), &win);
+        auto *title = new QLabel(QStringLiteral("Kute 0.2.0 — Winter Frost Edge Effect (Opt-In, Zero Idle CPU)"), &win);
         QFont tf = title->font(); tf.setBold(true); title->setFont(tf);
         lay->addWidget(title);
         auto *input = new QLineEdit(&win);
@@ -1061,7 +1061,7 @@ private slots:
         auto *llay = new QVBoxLayout(&lwin);
         llay->setContentsMargins(20, 20, 20, 20);
         llay->setSpacing(14);
-        auto *ltitle = new QLabel(QStringLiteral("Kute 0.1.6.1 — Light Mode Winter Frost + Pill Tabs"), &lwin);
+        auto *ltitle = new QLabel(QStringLiteral("Kute 0.2.0 — Light Mode Winter Frost + Pill Tabs"), &lwin);
         QFont ltf = ltitle->font(); ltf.setBold(true); ltitle->setFont(ltf);
         llay->addWidget(ltitle);
 
@@ -1119,6 +1119,117 @@ private slots:
 
             QCOMPARE(btnSz.height(), c.expectedMinH);
             QCOMPARE(tabSz.height(), btnSz.height());
+        }
+    }
+
+    void testTokamakMaterialSystemAndCriticallyDampedAnimator()
+    {
+        // 1. Verify defaults
+        const TextureSettings defaults;
+        QCOMPARE(defaults.surfaceTintStrength, 0.035);
+        QVERIFY(defaults.wellInnerShadows);
+        QVERIFY(defaults.pointerGlow);
+
+        // 2. Verify critically damped spring curve monotonicity & zero overshoot
+        QCOMPARE(KuteAnimator::criticallyDampedCurve(0.0), 0.0);
+        QCOMPARE(KuteAnimator::criticallyDampedCurve(1.0), 1.0);
+        qreal prev = 0.0;
+        for (int i = 1; i <= 20; ++i) {
+            const qreal v = KuteAnimator::criticallyDampedCurve(qreal(i) / 20.0);
+            QVERIFY(v >= prev);
+            QVERIFY(v <= 1.0);
+            prev = v;
+        }
+        // Fast initial response (past 50% by t=0.30)
+        QVERIFY(KuteAnimator::criticallyDampedCurve(0.30) > 0.50);
+
+        // 3. Verify zero-idle-CPU pointer tracking with 3px threshold
+        KuteAnimator anim;
+        QWidget dummy;
+        QVERIFY(!anim.pointerPos(&dummy).has_value());
+        QVERIFY(anim.updatePointerPos(&dummy, QPointF(20.0, 12.0)));
+        QVERIFY(anim.pointerPos(&dummy).has_value());
+        QCOMPARE(*anim.pointerPos(&dummy), QPointF(20.0, 12.0));
+        QVERIFY(!anim.updatePointerPos(&dummy, QPointF(21.0, 12.5))); // < 3px throttled
+        QVERIFY(anim.updatePointerPos(&dummy, QPointF(26.0, 12.0)));  // >= 3px updates
+        anim.clearPointerPos(&dummy);
+        QVERIFY(!anim.pointerPos(&dummy).has_value());
+
+        // 4. Render 0.2.0 Material Showcase (Pastel + Wells + Glaze toggle/hover + Segmented Tabs)
+        const QString darkScheme = QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteCatppuccinMocha.colors");
+        KdeDecorationColors deco;
+        const auto palOpt = KdeColorScheme::loadPalette(darkScheme, &deco);
+        QVERIFY(palOpt.has_value());
+        const QPalette pal = *palOpt;
+        qApp->setPalette(pal);
+
+        auto *style = new KuteStyle();
+        TextureSettings ts;
+        ts.type = TextureType::PaperGrain;
+        ts.opacity = 0.06;
+        ts.cornerRadius = 8;
+        ts.surfaceTintStrength = 0.045;
+        ts.wellInnerShadows = true;
+        ts.pointerGlow = true;
+        ts.gradientMode = GradientFillMode::Vertical;
+        ts.gradientStrength = 0.06;
+        style->setTextureSettings(ts);
+        style->setTabBarStyle(TabBarStyle::Segmented);
+        style->setDisplayDensity(DisplayDensity::Default);
+        qApp->setStyle(style);
+
+        QWidget win;
+        win.setPalette(pal);
+        win.setAutoFillBackground(true);
+        win.resize(580, 310);
+        auto *lay = new QVBoxLayout(&win);
+        lay->setContentsMargins(18, 18, 18, 18);
+        lay->setSpacing(12);
+
+        auto *title = new QLabel(QStringLiteral("Kute 0.2.0 — Tactile Material System (Pastel • Wells • Glaze)"), &win);
+        QFont tf = title->font(); tf.setBold(true); title->setFont(tf);
+        lay->addWidget(title);
+
+        auto *tabs = new QTabBar(&win);
+        tabs->setDrawBase(false);
+        tabs->addTab(QStringLiteral("Pastel Canvas"));
+        tabs->addTab(QStringLiteral("Recessed Wells"));
+        tabs->addTab(QStringLiteral("Glaze Controls"));
+        lay->addWidget(tabs);
+
+        auto *wellBox = new QGroupBox(QStringLiteral("Recessed Well Container"), &win);
+        auto *wLay = new QVBoxLayout(wellBox);
+        wLay->setSpacing(10);
+
+        auto *le = new QLineEdit(wellBox);
+        le->setText(QStringLiteral("Input well with hairline + soft top inner shadow"));
+        wLay->addWidget(le);
+
+        auto *slider = new QSlider(Qt::Horizontal, wellBox);
+        slider->setRange(0, 100);
+        slider->setValue(62);
+        wLay->addWidget(slider);
+
+        auto *btnRow = new QHBoxLayout();
+        auto *stdBtn = new QPushButton(QStringLiteral("Standard"), wellBox);
+        auto *togBtn = new QPushButton(QStringLiteral("Toggled On"), wellBox);
+        togBtn->setCheckable(true);
+        togBtn->setChecked(true);
+        auto *ctaBtn = new QPushButton(QStringLiteral("Primary Glaze"), wellBox);
+        ctaBtn->setDefault(true);
+        btnRow->addWidget(stdBtn);
+        btnRow->addWidget(togBtn);
+        btnRow->addWidget(ctaBtn);
+        wLay->addLayout(btnRow);
+
+        lay->addWidget(wellBox);
+        win.show();
+        QTest::qWait(25);
+        const QPixmap matShot = win.grab();
+        QVERIFY(!matShot.isNull());
+        const QString matOut = qEnvironmentVariable("KUTE_PREVIEW_MATERIALS_OUT");
+        if (!matOut.isEmpty()) {
+            QVERIFY(matShot.save(matOut));
         }
     }
 };
