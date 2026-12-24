@@ -324,6 +324,9 @@ ThemeSettings Config::load()
     s.texture.gradientStrength = qBound(0.0, ini.value(QStringLiteral("gradient_strength"), s.texture.gradientStrength).toDouble(), 0.30);
     s.texture.seasonalEffect = seasonalEffectFromString(
         ini.value(QStringLiteral("seasonal_effect"), seasonalEffectToString(s.texture.seasonalEffect)).toString());
+    s.texture.seasonalIntensity = qBound(0.20, ini.value(QStringLiteral("seasonal_intensity"), s.texture.seasonalIntensity).toDouble(), 1.20);
+    s.texture.seasonalSnowCap = ini.value(QStringLiteral("seasonal_snow_cap"), s.texture.seasonalSnowCap).toBool();
+    s.texture.seasonalCornerFrost = ini.value(QStringLiteral("seasonal_corner_frost"), s.texture.seasonalCornerFrost).toBool();
     s.texture.flatToolbars = ini.value(QStringLiteral("flat_toolbars"), s.texture.flatToolbars).toBool();
     s.texture.slimScrollBars = ini.value(QStringLiteral("slim_scrollbars"), s.texture.slimScrollBars).toBool();
     s.texture.windowAnchoredTiling = ini.value(QStringLiteral("window_anchored_tiling"), s.texture.windowAnchoredTiling).toBool();
@@ -487,6 +490,9 @@ bool Config::save(const ThemeSettings &s)
     ini.setValue(QStringLiteral("gradient_mode"), gradientModeToString(s.texture.gradientMode));
     ini.setValue(QStringLiteral("gradient_strength"), s.texture.gradientStrength);
     ini.setValue(QStringLiteral("seasonal_effect"), seasonalEffectToString(s.texture.seasonalEffect));
+    ini.setValue(QStringLiteral("seasonal_intensity"), s.texture.seasonalIntensity);
+    ini.setValue(QStringLiteral("seasonal_snow_cap"), s.texture.seasonalSnowCap);
+    ini.setValue(QStringLiteral("seasonal_corner_frost"), s.texture.seasonalCornerFrost);
     ini.setValue(QStringLiteral("flat_toolbars"), s.texture.flatToolbars);
     ini.setValue(QStringLiteral("slim_scrollbars"), s.texture.slimScrollBars);
     ini.setValue(QStringLiteral("window_anchored_tiling"), s.texture.windowAnchoredTiling);

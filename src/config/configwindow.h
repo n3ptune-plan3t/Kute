@@ -82,6 +82,9 @@ private:
     QComboBox *m_gradientModeCombo = nullptr;
     QDoubleSpinBox *m_gradientStrengthSpin = nullptr;
     QComboBox *m_seasonalEffectCombo = nullptr;
+    QDoubleSpinBox *m_seasonalIntensitySpin = nullptr;
+    QCheckBox *m_seasonalSnowCapCheck = nullptr;
+    QCheckBox *m_seasonalCornerFrostCheck = nullptr;
     QCheckBox *m_surfWindowCheck = nullptr;
     QCheckBox *m_surfControlsCheck = nullptr;
     QCheckBox *m_surfMenusCheck = nullptr;

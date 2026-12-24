@@ -334,10 +334,25 @@ QWidget *ConfigWindow::buildTextureTab()
     gradRow->addWidget(m_gradientStrengthSpin);
     form->addRow(QStringLiteral("Gradient Fill:"), gradRow);
 
+    auto *seaRow = new QHBoxLayout();
     m_seasonalEffectCombo = new QComboBox(page);
     m_seasonalEffectCombo->addItem(QStringLiteral("None (Standard Clean)"), int(SeasonalEffect::None));
     m_seasonalEffectCombo->addItem(QStringLiteral("Winter Frost (Snow Cap + Edge Crystals)"), int(SeasonalEffect::WinterFrost));
-    form->addRow(QStringLiteral("Seasonal Edge Effect:"), m_seasonalEffectCombo);
+    m_seasonalIntensitySpin = new QDoubleSpinBox(page);
+    m_seasonalIntensitySpin->setRange(0.20, 1.20);
+    m_seasonalIntensitySpin->setSingleStep(0.10);
+    m_seasonalIntensitySpin->setPrefix(QStringLiteral("Intensity: "));
+    seaRow->addWidget(m_seasonalEffectCombo, 1);
+    seaRow->addWidget(m_seasonalIntensitySpin);
+    form->addRow(QStringLiteral("Seasonal Edge Effect:"), seaRow);
+
+    auto *seaOpts = new QHBoxLayout();
+    m_seasonalSnowCapCheck = new QCheckBox(QStringLiteral("Show Snow Cap Rim"), page);
+    m_seasonalCornerFrostCheck = new QCheckBox(QStringLiteral("Show Corner Frost Crystals"), page);
+    seaOpts->addWidget(m_seasonalSnowCapCheck);
+    seaOpts->addWidget(m_seasonalCornerFrostCheck);
+    seaOpts->addStretch();
+    form->addRow(QString(), seaOpts);
 
     auto *surfBox = new QGroupBox(QStringLiteral("Textured Surfaces"), page);
     auto *surfLay = new QHBoxLayout(surfBox);
@@ -396,6 +411,9 @@ QWidget *ConfigWindow::buildTextureTab()
     connect(m_gradientModeCombo, &QComboBox::currentIndexChanged, this, &ConfigWindow::updateLivePreview);
     connect(m_gradientStrengthSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &ConfigWindow::updateLivePreview);
     connect(m_seasonalEffectCombo, &QComboBox::currentIndexChanged, this, &ConfigWindow::updateLivePreview);
+    connect(m_seasonalIntensitySpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &ConfigWindow::updateLivePreview);
+    connect(m_seasonalSnowCapCheck, &QCheckBox::toggled, this, &ConfigWindow::updateLivePreview);
+    connect(m_seasonalCornerFrostCheck, &QCheckBox::toggled, this, &ConfigWindow::updateLivePreview);
     connect(m_texTilingCombo, &QComboBox::currentIndexChanged, this, &ConfigWindow::updateLivePreview);
     connect(m_texScaleSpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &ConfigWindow::updateLivePreview);
     connect(m_cornerRadiusSpin, &QSpinBox::valueChanged, this, &ConfigWindow::updateLivePreview);
@@ -539,6 +557,8 @@ QWidget *ConfigWindow::buildInterfaceTab()
     m_tabBarStyleCombo = new QComboBox(page);
     m_tabBarStyleCombo->addItem(QStringLiteral("Card (Rounded + Accent Bar)"), int(TabBarStyle::Card));
     m_tabBarStyleCombo->addItem(QStringLiteral("Underline (Minimal Accent Line)"), int(TabBarStyle::Underline));
+    m_tabBarStyleCombo->addItem(QStringLiteral("Pill (Full Capsule Accent)"), int(TabBarStyle::Pill));
+    m_tabBarStyleCombo->addItem(QStringLiteral("Segmented (Connected Track)"), int(TabBarStyle::Segmented));
     form->addRow(QStringLiteral("Tab Bar Style:"), m_tabBarStyleCombo);
 
     m_wheelLinesSpin = new QSpinBox(page);
@@ -959,6 +979,9 @@ void ConfigWindow::loadIntoUi()
     m_gradientStrengthSpin->setValue(m_settings.texture.gradientStrength);
     const int seaIdx = m_seasonalEffectCombo->findData(int(m_settings.texture.seasonalEffect));
     m_seasonalEffectCombo->setCurrentIndex(seaIdx >= 0 ? seaIdx : 0);
+    m_seasonalIntensitySpin->setValue(m_settings.texture.seasonalIntensity);
+    m_seasonalSnowCapCheck->setChecked(m_settings.texture.seasonalSnowCap);
+    m_seasonalCornerFrostCheck->setChecked(m_settings.texture.seasonalCornerFrost);
 
     m_surfWindowCheck->setChecked(m_settings.texture.surfaceMask & SurfaceWindow);
     m_surfControlsCheck->setChecked(m_settings.texture.surfaceMask & SurfaceControls);
@@ -1049,6 +1072,9 @@ ThemeSettings ConfigWindow::collectFromUi() const
     s.texture.gradientMode = static_cast<GradientFillMode>(m_gradientModeCombo->currentData().toInt());
     s.texture.gradientStrength = m_gradientStrengthSpin->value();
     s.texture.seasonalEffect = static_cast<SeasonalEffect>(m_seasonalEffectCombo->currentData().toInt());
+    s.texture.seasonalIntensity = m_seasonalIntensitySpin->value();
+    s.texture.seasonalSnowCap = m_seasonalSnowCapCheck->isChecked();
+    s.texture.seasonalCornerFrost = m_seasonalCornerFrostCheck->isChecked();
 
     unsigned int mask = SurfaceNone;
     if (m_surfWindowCheck->isChecked()) mask |= SurfaceWindow;

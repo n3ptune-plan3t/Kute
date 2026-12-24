@@ -1017,7 +1017,8 @@ void KuteStyle::drawControl(ControlElement element,
         if (!tab) break;
         const bool selected = tab->state & State_Selected;
         const bool hovered = tab->state & State_MouseOver;
-        const QRectF r = TextureEngine::snappedRect(QRectF(tab->rect).adjusted(1.0, 2.0, -1.0, -2.0), painter);
+        // Match drawn vertical height to PushButton/LineEdit controls controlled by display density
+        const QRectF r = TextureEngine::snappedRect(QRectF(tab->rect).adjusted(1.0, 0.0, -1.0, 0.0), painter);
         const qreal tabRadius = scaledRadius(radius, 1.0);
         const QPainterPath path = roundedRectPath(r, tabRadius);
 
@@ -1051,6 +1052,56 @@ void KuteStyle::drawControl(ControlElement element,
                     break;
                 }
                 painter->drawRoundedRect(bar, tabRadius <= 0.0 ? 0.0 : 1.25, tabRadius <= 0.0 ? 0.0 : 1.25);
+            }
+            painter->restore();
+            return;
+        }
+
+        if (m_tabBarStyle == TabBarStyle::Pill) {
+            const qreal pillRadius = (radius <= 0.0) ? 0.0 : (r.height() * 0.5);
+            const QPainterPath pillPath = roundedRectPath(r, pillRadius);
+            if (selected) {
+                const QColor fill = accentColor(pal);
+                painter->fillPath(pillPath, m_texture.makeGradientBrush(r, fill, false, 0.90));
+                m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, pillPath, 0.70, widget, &pal);
+                m_texture.paintWinterFrostOverlay(painter, r, pillPath, fill.lightnessF() < 0.5, true, true, false, true);
+                painter->setPen(QPen(borderColor(pal, 0.0, 0.35, true), penW));
+                painter->drawPath(pillPath);
+            } else if (hovered) {
+                const QColor hFill = mix(pal.color(QPalette::Window), pal.color(QPalette::WindowText), 0.07);
+                painter->fillPath(pillPath, hFill);
+                painter->setPen(QPen(borderColor(pal, 0.0, 0.5, true), penW));
+                painter->drawPath(pillPath);
+            }
+            painter->restore();
+            return;
+        }
+
+        if (m_tabBarStyle == TabBarStyle::Segmented) {
+            const bool isFirst = (tab->position == QStyleOptionTab::Beginning || tab->position == QStyleOptionTab::OnlyOneTab);
+            const bool isLast = (tab->position == QStyleOptionTab::End || tab->position == QStyleOptionTab::OnlyOneTab);
+            const QRectF segTrack = TextureEngine::snappedRect(QRectF(tab->rect).adjusted(isFirst ? 1.0 : 0.0, 0.0, isLast ? -1.0 : 0.0, 0.0), painter);
+            const QColor trackFill = mix(pal.color(QPalette::Window), pal.color(QPalette::WindowText), 0.06);
+            QPainterPath trackPath;
+            trackPath.addRect(segTrack);
+            if (isFirst || isLast) {
+                const qreal sr = scaledRadius(radius, 1.0);
+                trackPath = roundedRectPath(segTrack, sr);
+            }
+            painter->fillPath(trackPath, trackFill);
+            if (selected) {
+                const QRectF inner = segTrack.adjusted(2.0, 2.0, -2.0, -2.0);
+                const qreal innerR = qMax(0.0, scaledRadius(radius, 1.0) - 2.0);
+                const QPainterPath innerPath = roundedRectPath(inner, innerR);
+                const QColor fill = pal.color(QPalette::Base);
+                painter->fillPath(innerPath, m_texture.makeGradientBrush(inner, fill, false, 0.70));
+                m_texture.paintSurfaceTexture(painter, inner, SurfaceControls, fill, innerPath, 0.85, widget, &pal);
+                m_texture.paintWinterFrostOverlay(painter, inner, innerPath, pal.color(QPalette::Window).lightnessF() < 0.5, true, true, false, true);
+                painter->setPen(QPen(borderColor(pal, 0.0, 0.25, true), penW));
+                painter->drawPath(innerPath);
+            } else if (hovered) {
+                const QColor hFill = mix(trackFill, pal.color(QPalette::WindowText), 0.05);
+                painter->fillRect(segTrack.adjusted(2.0, 2.0, -2.0, -2.0), hFill);
             }
             painter->restore();
             return;
@@ -1093,6 +1144,20 @@ void KuteStyle::drawControl(ControlElement element,
         }
         painter->restore();
         return;
+    }
+
+    case CE_TabBarTabLabel: {
+        const auto *tab = qstyleoption_cast<const QStyleOptionTab *>(option);
+        if (tab && m_tabBarStyle == TabBarStyle::Pill && (tab->state & State_Selected)) {
+            QStyleOptionTab modTab(*tab);
+            const QColor fg = pal.color(QPalette::HighlightedText);
+            modTab.palette.setColor(QPalette::WindowText, fg);
+            modTab.palette.setColor(QPalette::ButtonText, fg);
+            modTab.palette.setColor(QPalette::Text, fg);
+            QProxyStyle::drawControl(element, &modTab, painter, widget);
+            return;
+        }
+        break;
     }
 
     case CE_ProgressBarGroove: {
@@ -1840,9 +1905,9 @@ int KuteStyle::pixelMetric(PixelMetric metric, const QStyleOption *option, const
     case PM_HeaderGripMargin:
         return comfy ? 6 : 4;
     case PM_TabBarTabVSpace:
-        return compact ? 6 : (comfy ? 10 : 8);
+        return compact ? 4 : (comfy ? 8 : 6);
     case PM_TabBarTabHSpace:
-        return compact ? 12 : (comfy ? 20 : 16);
+        return compact ? 10 : (comfy ? 16 : 12);
     case PM_TabBarBaseHeight:
         return compact ? 2 : (comfy ? 4 : 3);
     case PM_TabBarBaseOverlap:
@@ -2011,6 +2076,10 @@ QSize KuteStyle::sizeFromContents(ContentsType type,
         const int vPad = compact ? 3 : (comfy ? 5 : 4);
         sz.setWidth(size.width() + hPad * 2);
         sz.setHeight(qMax(size.height() + vPad * 2, compact ? 24 : (comfy ? 28 : 26)));
+    } else if (type == CT_TabBarTab) {
+        const int tabPad = compact ? 10 : (comfy ? 14 : 12);
+        sz.setWidth(qMax(sz.width(), size.width() + tabPad * 2));
+        sz.setHeight(qMax(sz.height(), minCtrlH));
     } else if (type == CT_HeaderSection) {
         sz.setHeight(qMax(sz.height(), minMenuH));
     } else if (type == CT_ItemViewItem) {

@@ -112,9 +112,10 @@ private:
     }
 
     struct FrostCacheKey {
-        int kind = 0;       // 0 = corner sprite, 1 = snow cap strip
-        int sizeBucket = 0; // height bucket (corner) or width bucket (snow cap)
+        int kind = 0;            // 0 = corner sprite, 1 = snow cap strip
+        int sizeBucket = 0;      // height bucket (corner) or width bucket (snow cap)
         int dprBucket = 100;
+        int intensityBucket = 7; // 2..12 (0.2..1.2 in 0.1 steps)
         bool darkSurface = false;
         bool rightSide = false;
         bool subtle = true;
@@ -124,6 +125,7 @@ private:
             return kind == o.kind
                    && sizeBucket == o.sizeBucket
                    && dprBucket == o.dprBucket
+                   && intensityBucket == o.intensityBucket
                    && darkSurface == o.darkSurface
                    && rightSide == o.rightSide
                    && subtle == o.subtle;
@@ -132,12 +134,12 @@ private:
 
     friend inline size_t qHash(const FrostCacheKey &k, size_t seed) noexcept
     {
-        return ::qHashMulti(seed, k.kind, k.sizeBucket, k.dprBucket,
+        return ::qHashMulti(seed, k.kind, k.sizeBucket, k.dprBucket, k.intensityBucket,
                             k.darkSurface, k.rightSide, k.subtle);
     }
 
-    QPixmap cachedFrostCorner(int heightBucket, qreal dpr, bool darkSurface, bool rightSide, bool subtle) const;
-    QPixmap cachedSnowCap(int widthBucket, qreal dpr, bool darkSurface, bool subtle) const;
+    QPixmap cachedFrostCorner(int heightBucket, qreal dpr, int intensityBucket, bool darkSurface, bool rightSide, bool subtle) const;
+    QPixmap cachedSnowCap(int widthBucket, qreal dpr, int intensityBucket, bool darkSurface, bool subtle) const;
 
     TextureSettings m_settings;
     bool m_highContrast = false;

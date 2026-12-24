@@ -65,7 +65,9 @@ enum class DisplayDensity : int {
 
 enum class TabBarStyle : int {
     Card = 0,
-    Underline = 1
+    Underline = 1,
+    Pill = 2,
+    Segmented = 3
 };
 
 enum class GradientFillMode : int {
@@ -111,6 +113,9 @@ struct TextureSettings {
     GradientFillMode gradientMode = GradientFillMode::Vertical;
     qreal gradientStrength = 0.06;
     SeasonalEffect seasonalEffect = SeasonalEffect::None; // Opt-in zero-idle-cost edge frost & snow cap
+    qreal seasonalIntensity = 0.70;                       // 0.20..1.20 seasonal frost strength multiplier
+    bool seasonalSnowCap = true;                          // Wavy snow drift rim along top edges
+    bool seasonalCornerFrost = true;                      // Corner frost glow & crystal rosettes
     bool flatToolbars = true;
     bool slimScrollBars = true;
     bool windowAnchoredTiling = true; // Seamless tiling across child widgets
