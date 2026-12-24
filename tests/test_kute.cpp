@@ -205,7 +205,7 @@ QPixmap renderShowcase(const QString &schemePath, const QString &titleText)
     lay->addWidget(tabs);
 
     auto *statusBar = new QStatusBar(&win);
-    statusBar->showMessage(QStringLiteral("Ready — Kute 0.1.6 (Unified Menu, Tab & Button Sizing)"));
+    statusBar->showMessage(QStringLiteral("Ready — Kute 0.1.6.1 (Unified Menu, Tab & Button Sizing)"));
     lay->addWidget(statusBar);
 
     win.show();
@@ -873,7 +873,7 @@ private slots:
     {
         const QPixmap darkShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors"),
-            QStringLiteral("Kute 0.1.6 — Kute Dark (Unified Compact Bar Rhythm)")
+            QStringLiteral("Kute 0.1.6.1 — Kute Dark (Unified Compact Bar Rhythm)")
         );
         QVERIFY(!darkShot.isNull());
         const QString darkOut = qEnvironmentVariable("KUTE_PREVIEW_DARK_OUT");
@@ -883,7 +883,7 @@ private slots:
 
         const QPixmap lightShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteLight.colors"),
-            QStringLiteral("Kute 0.1.6 — Kute Light (Unified Compact Bar Rhythm)")
+            QStringLiteral("Kute 0.1.6.1 — Kute Light (Unified Compact Bar Rhythm)")
         );
         QVERIFY(!lightShot.isNull());
         const QString lightOut = qEnvironmentVariable("KUTE_PREVIEW_LIGHT_OUT");
@@ -1012,7 +1012,7 @@ private slots:
         auto *lay = new QVBoxLayout(&win);
         lay->setContentsMargins(20, 20, 20, 20);
         lay->setSpacing(14);
-        auto *title = new QLabel(QStringLiteral("Kute 0.1.6 — Winter Frost Edge Effect (Opt-In, Zero Idle CPU)"), &win);
+        auto *title = new QLabel(QStringLiteral("Kute 0.1.6.1 — Winter Frost Edge Effect (Opt-In, Zero Idle CPU)"), &win);
         QFont tf = title->font(); tf.setBold(true); title->setFont(tf);
         lay->addWidget(title);
         auto *input = new QLineEdit(&win);
@@ -1061,7 +1061,7 @@ private slots:
         auto *llay = new QVBoxLayout(&lwin);
         llay->setContentsMargins(20, 20, 20, 20);
         llay->setSpacing(14);
-        auto *ltitle = new QLabel(QStringLiteral("Kute 0.1.6 — Light Mode Winter Frost + Pill Tabs"), &lwin);
+        auto *ltitle = new QLabel(QStringLiteral("Kute 0.1.6.1 — Light Mode Winter Frost + Pill Tabs"), &lwin);
         QFont ltf = ltitle->font(); ltf.setBold(true); ltitle->setFont(ltf);
         llay->addWidget(ltitle);
 

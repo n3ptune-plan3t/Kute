@@ -1671,39 +1671,85 @@ void KuteStyle::drawComplexControl(ComplexControl control,
     }
 
     case CC_ScrollBar: {
-        if (!m_texture.settings().slimScrollBars) {
-            break;
-        }
         const auto *sb = qstyleoption_cast<const QStyleOptionSlider *>(option);
         if (!sb) break;
 
-        const QRect sliderRect = subControlRect(CC_ScrollBar, sb, SC_ScrollBarSlider, widget);
+        const bool slim = m_texture.settings().slimScrollBars;
         const bool horiz = (sb->orientation == Qt::Horizontal);
-        const bool hover = (sb->activeSubControls & SC_ScrollBarSlider) && (sb->state & State_MouseOver);
-        const bool sunken = sb->state & State_Sunken;
+        const bool barHover = (sb->state & State_MouseOver);
+        const bool sliderHover = (sb->activeSubControls & SC_ScrollBarSlider) && barHover;
+        const bool sunken = (sb->state & State_Sunken) && (sb->activeSubControls & SC_ScrollBarSlider);
+        const bool isDark = pal.color(QPalette::Window).lightnessF() < 0.5;
+
+        const qreal hoverAmt = m_animator.hoverProgress(widget, enabled && (sliderHover || sunken || barHover));
+        const QRect sliderRect = subControlRect(CC_ScrollBar, sb, SC_ScrollBarSlider, widget);
+        if (sliderRect.isEmpty()) {
+            return;
+        }
 
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, true);
-        painter->fillRect(sb->rect, pal.color(QPalette::Window));
 
+        // Seamless modern track: transparent when idle so scrollbars blend onto Base/Window/Table surfaces;
+        // reveal a delicate capsule groove when hovering or dragging (or always faintly in non-slim mode).
+        const qreal trackAlpha = slim ? (0.065 * hoverAmt) : (0.055 + 0.045 * hoverAmt);
+        if (trackAlpha > 0.005) {
+            QRectF groove(sb->rect);
+            if (horiz) {
+                groove.adjust(3.0, slim ? 2.5 : 2.0, -3.0, slim ? -2.5 : -2.0);
+            } else {
+                groove.adjust(slim ? 2.5 : 2.0, 3.0, slim ? -2.5 : -2.0, -3.0);
+            }
+            const qreal grooveR = qMin(groove.width(), groove.height()) * 0.5;
+            QColor trackCol = pal.color(QPalette::WindowText);
+            trackCol.setAlphaF(trackAlpha);
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(trackCol);
+            painter->drawRoundedRect(groove, grooveR, grooveR);
+        }
+
+        // Floating capsule thumb that smoothly widens on hover/press
         QRectF thumb(sliderRect);
-        const qreal inset = (hover || sunken) ? 2.0 : 3.5;
+        const qreal idleInset = slim ? 3.5 : 3.0;
+        const qreal activeInset = slim ? 2.0 : 2.0;
+        const qreal inset = idleInset + (activeInset - idleInset) * qMax(hoverAmt, sunken ? 1.0 : 0.0);
         if (horiz) {
             thumb.adjust(2.0, inset, -2.0, -inset);
         } else {
             thumb.adjust(inset, 2.0, -inset, -2.0);
         }
-
-        QColor thumbCol = mix(pal.color(QPalette::Window), pal.color(QPalette::WindowText),
-                              sunken ? 0.52 : (hover ? 0.38 : 0.24));
-        if (sunken) {
-            thumbCol = mix(thumbCol, accentColor(pal), 0.42);
+        if (thumb.width() < 2.0 || thumb.height() < 2.0) {
+            painter->restore();
+            return;
         }
-        painter->setPen(Qt::NoPen);
-        painter->setBrush(thumbCol);
+
+        // Translucent neutral ink thumb for clean contrast over any underlying view background
+        QColor thumbCol = pal.color(QPalette::WindowText);
+        const qreal idleAlpha = isDark ? 0.28 : 0.24;
+        const qreal hoverAlpha = isDark ? 0.48 : 0.42;
+        qreal alpha = idleAlpha + (hoverAlpha - idleAlpha) * hoverAmt;
+        if (sunken) {
+            thumbCol = mix(thumbCol, accentColor(pal), 0.85);
+            alpha = 0.88;
+        } else if (sliderHover) {
+            thumbCol = mix(thumbCol, accentColor(pal), 0.18 * hoverAmt);
+        }
+        thumbCol.setAlphaF(qBound(0.0, alpha, 1.0));
+
         const qreal maxThumbR = qMin(thumb.width(), thumb.height()) * 0.5;
         const qreal r = qBound(0.0, qreal(m_texture.settings().scrollbarRadius), maxThumbR);
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(thumbCol);
         painter->drawRoundedRect(thumb, r, r);
+
+        // Whisper-thin specular edge on active/hovered thumb for crisp tactile depth
+        if (hoverAmt > 0.05 || sunken) {
+            QColor rim = isDark ? QColor(255, 255, 255) : QColor(0, 0, 0);
+            rim.setAlphaF((isDark ? 0.16 : 0.08) * qMax(hoverAmt, sunken ? 1.0 : 0.0));
+            painter->setPen(QPen(rim, penW));
+            painter->setBrush(Qt::NoBrush);
+            painter->drawRoundedRect(thumb.adjusted(0.5, 0.5, -0.5, -0.5), qMax(0.0, r - 0.5), qMax(0.0, r - 0.5));
+        }
         painter->restore();
         return;
     }
@@ -1843,7 +1889,9 @@ int KuteStyle::pixelMetric(PixelMetric metric, const QStyleOption *option, const
     case PM_FocusFrameVMargin:
         return 2;
     case PM_ScrollBarExtent:
-        return m_texture.settings().slimScrollBars ? 12 : 16;
+        return m_texture.settings().slimScrollBars ? 12 : 14;
+    case PM_ScrollBarSliderMin:
+        return 28;
     case PM_ScrollView_ScrollBarSpacing:
         return comfy ? 4 : 2;
     case PM_SliderThickness:
