@@ -849,25 +849,26 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         const bool selected = vopt->state & State_Selected;
         const bool alt = vopt->features & QStyleOptionViewItem::Alternate;
         if (selected) {
-            const qreal selAlpha = m_texture.settings().selectionOpacity;
-            QColor fill = pal.color(QPalette::Highlight);
-            if (!(vopt->state & State_Active)) {
-                fill = mix(fill, pal.color(QPalette::Window), 0.38);
-            }
+            const qreal selAlpha = qBound(0.25, m_texture.settings().selectionOpacity, 1.0);
+            const QColor baseHl = pal.color(QPalette::Highlight).isValid()
+                                      ? pal.color(QPalette::Highlight)
+                                      : accentColor(pal);
             const bool activeSel = (vopt->state & State_Active);
+            QColor fill = activeSel ? baseHl : mix(baseHl, pal.color(QPalette::Window), 0.38);
             fill.setAlphaF(activeSel ? selAlpha : (selAlpha * 0.78));
             const QRectF rr(rowRect);
+            painter->save();
+            painter->setCompositionMode(QPainter::CompositionMode_SourceOver);
             painter->fillRect(rowRect, m_texture.makeGradientBrush(rr, fill, false, 0.30));
             if (selAlpha < 0.99) {
-                QColor edge = pal.color(QPalette::Highlight);
+                QColor edge = baseHl;
                 edge.setAlphaF(qMin(1.0, selAlpha + 0.16) * (activeSel ? 0.65 : 0.40));
-                painter->save();
                 painter->setPen(QPen(edge, penW));
                 painter->drawLine(rr.topLeft(), rr.topRight());
                 painter->drawLine(rr.bottomLeft(), rr.bottomRight());
-                painter->restore();
             }
             m_texture.paintWinterFrostOverlay(painter, rr, QPainterPath(), isDark, true, true, false, true);
+            painter->restore();
         } else if (alt) {
             painter->fillRect(rowRect, pal.color(QPalette::AlternateBase));
         }
@@ -880,30 +881,59 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         if (!selected && !hovered) {
             return;
         }
-        // In multi-column row-selection views (QTreeView / QTableView with SelectRows),
-        // PE_PanelItemViewRow already paints one seamless full-row bar; never double-paint
-        // inset rounded pills inside each cell (which creates vertical seams between columns).
+        // Only QTreeView calls PE_PanelItemViewRow once per row behind cell content.
+        // Never skip selected painting for QTableView, QListView, Dolphin KItemListWidget,
+        // or delegates where PE_PanelItemViewRow was not called — otherwise the selection
+        // disappears (showing raw dark/black Base in dark mode or white Base in light mode).
         const auto *view = qobject_cast<const QAbstractItemView *>(widget);
+        const bool isTreeView = (qobject_cast<const QTreeView *>(widget) != nullptr);
         const bool isRowSelect = view && view->selectionBehavior() == QAbstractItemView::SelectRows;
         const bool isMultiColRow = vopt && (vopt->viewItemPosition == QStyleOptionViewItem::Beginning
                                             || vopt->viewItemPosition == QStyleOptionViewItem::Middle
                                             || vopt->viewItemPosition == QStyleOptionViewItem::End);
         if (isRowSelect || isMultiColRow) {
-            if (selected) {
+            if (selected && isTreeView) {
                 return;
             }
-            const QColor hFill = mix(mix(pal.color(QPalette::Base), pal.color(QPalette::Text), 0.05),
-                                     accentColor(pal), 0.06);
-            painter->fillRect(option->rect, hFill);
+            if (!selected) {
+                const QColor hFill = mix(mix(pal.color(QPalette::Base), pal.color(QPalette::Text), 0.05),
+                                         accentColor(pal), 0.06);
+                painter->fillRect(option->rect, hFill);
+                return;
+            }
+            // Non-QTreeView multi-column / SelectRows: paint flush seamless selection fill
+            const qreal selAlpha = qBound(0.25, m_texture.settings().selectionOpacity, 1.0);
+            const QColor baseHl = pal.color(QPalette::Highlight).isValid()
+                                      ? pal.color(QPalette::Highlight)
+                                      : accentColor(pal);
+            const bool activeSel = (option->state & State_Active);
+            QColor fill = activeSel ? baseHl : mix(baseHl, pal.color(QPalette::Window), 0.38);
+            fill.setAlphaF(activeSel ? selAlpha : (selAlpha * 0.78));
+            const QRectF rr(option->rect);
+            painter->save();
+            painter->setCompositionMode(QPainter::CompositionMode_SourceOver);
+            painter->fillRect(option->rect, m_texture.makeGradientBrush(rr, fill, false, 0.30));
+            if (selAlpha < 0.99) {
+                QColor edge = baseHl;
+                edge.setAlphaF(qMin(1.0, selAlpha + 0.16) * (activeSel ? 0.65 : 0.40));
+                painter->setPen(QPen(edge, penW));
+                painter->drawLine(rr.topLeft(), rr.topRight());
+                painter->drawLine(rr.bottomLeft(), rr.bottomRight());
+            }
+            m_texture.paintWinterFrostOverlay(painter, rr, QPainterPath(), isDark, true, true, false, true);
+            painter->restore();
             return;
         }
 
         const QRectF r = QRectF(option->rect).adjusted(2.0, 1.0, -2.0, -1.0);
         const qreal itemR = qMin(scaledRadius(radius, 2.0), qMin(r.width(), r.height()) * 0.5);
         const bool activeSel = (option->state & State_Active);
-        const qreal selAlpha = m_texture.settings().selectionOpacity;
+        const qreal selAlpha = qBound(0.25, m_texture.settings().selectionOpacity, 1.0);
+        const QColor baseHl = pal.color(QPalette::Highlight).isValid()
+                                  ? pal.color(QPalette::Highlight)
+                                  : accentColor(pal);
         QColor fill = selected
-                          ? pal.color(QPalette::Highlight)
+                          ? baseHl
                           : mix(mix(pal.color(QPalette::Base), pal.color(QPalette::Text), 0.05),
                                 accentColor(pal), 0.06);
         if (selected) {
@@ -914,6 +944,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         }
         const QPainterPath path = roundedRectPath(r, itemR);
         painter->save();
+        painter->setCompositionMode(QPainter::CompositionMode_SourceOver);
         painter->setRenderHint(QPainter::Antialiasing, itemR > 0.0);
         if (selected && m_texture.isSurfaceTextured(SurfaceControls)) {
             painter->fillPath(path, m_texture.makeGradientBrush(r, fill, false, 0.35));
@@ -924,7 +955,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
             painter->drawPath(path);
         }
         if (selected && selAlpha < 0.99) {
-            QColor edge = pal.color(QPalette::Highlight);
+            QColor edge = baseHl;
             edge.setAlphaF(qMin(1.0, selAlpha + 0.16) * (activeSel ? 0.85 : 0.55));
             painter->setBrush(Qt::NoBrush);
             painter->setPen(QPen(edge, penW));
@@ -1541,6 +1572,7 @@ void KuteStyle::drawControl(ControlElement element,
             hl.setAlphaF(selAlpha);
             const QPainterPath path = roundedRectPath(r, itemR);
             painter->save();
+            painter->setCompositionMode(QPainter::CompositionMode_SourceOver);
             painter->setRenderHint(QPainter::Antialiasing, itemR > 0.0);
             if (m_texture.isSurfaceTextured(SurfaceMenus)) {
                 painter->fillPath(path, hl);

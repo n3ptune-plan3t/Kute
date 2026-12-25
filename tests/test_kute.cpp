@@ -1453,6 +1453,107 @@ private slots:
             QVERIFY(canvas.save(outPath));
         }
     }
+
+    void testV023SelectionNeverBlackOrWhiteInDarkAndLight()
+    {
+        KdeDecorationColors deco;
+        const auto darkOpt = KdeColorScheme::loadPalette(
+            QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors"), &deco);
+        const auto lightOpt = KdeColorScheme::loadPalette(
+            QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteLight.colors"), &deco);
+        QVERIFY(darkOpt.has_value());
+        QVERIFY(lightOpt.has_value());
+        const QPalette darkPal = *darkOpt;
+        const QPalette lightPal = *lightOpt;
+
+        KuteStyle style;
+        TextureSettings ts;
+        ts.selectionOpacity = 0.80;
+        ts.seasonalEffect = SeasonalEffect::None;
+        style.setTextureSettings(ts);
+
+        const auto verifySelection = [&](const QPalette &pal, QStyleOptionViewItem::ViewItemPosition pos, const char *label) {
+            QImage img(160, 36, QImage::Format_ARGB32_Premultiplied);
+            img.fill(pal.color(QPalette::Base));
+            QStyleOptionViewItem vopt;
+            vopt.rect = QRect(0, 0, 160, 36);
+            vopt.state = QStyle::State_Enabled | QStyle::State_Selected | QStyle::State_Active;
+            vopt.palette = pal;
+            vopt.viewItemPosition = pos;
+            {
+                QPainter painter(&img);
+                style.drawPrimitive(QStyle::PE_PanelItemViewItem, &vopt, &painter, nullptr);
+            }
+            const QColor c = img.pixelColor(80, 18);
+            const QColor base = pal.color(QPalette::Base);
+            QVERIFY2(c != base, label);
+            // Both KuteDark (#5A9CF0) and KuteLight (#1F64B8) have clearly blue-tinted highlights
+            QVERIFY2(c.blue() > c.red() + 40, label);
+        };
+
+        verifySelection(darkPal, QStyleOptionViewItem::OnlyOne, "dark OnlyOne");
+        verifySelection(darkPal, QStyleOptionViewItem::Beginning, "dark Beginning");
+        verifySelection(darkPal, QStyleOptionViewItem::Middle, "dark Middle");
+        verifySelection(darkPal, QStyleOptionViewItem::End, "dark End");
+        verifySelection(lightPal, QStyleOptionViewItem::OnlyOne, "light OnlyOne");
+        verifySelection(lightPal, QStyleOptionViewItem::Beginning, "light Beginning");
+        verifySelection(lightPal, QStyleOptionViewItem::Middle, "light Middle");
+        verifySelection(lightPal, QStyleOptionViewItem::End, "light End");
+
+        const QString outPath = qEnvironmentVariable("KUTE_PREVIEW_023_OUT");
+        if (!outPath.isEmpty()) {
+            QImage canvas(520, 210, QImage::Format_ARGB32_Premultiplied);
+            QPainter p(&canvas);
+            p.fillRect(0, 0, 260, 210, darkPal.color(QPalette::Window));
+            p.fillRect(260, 0, 260, 210, lightPal.color(QPalette::Window));
+
+            const auto paintSide = [&](int xOff, const QPalette &pal, const QString &title) {
+                p.setPen(pal.color(QPalette::WindowText));
+                p.drawText(QRect(xOff + 16, 12, 228, 22), Qt::AlignLeft | Qt::AlignVCenter, title);
+
+                // Icon / single item selection
+                QStyleOptionViewItem single;
+                single.rect = QRect(xOff + 16, 44, 228, 38);
+                single.state = QStyle::State_Enabled | QStyle::State_Selected | QStyle::State_Active;
+                single.palette = pal;
+                single.viewItemPosition = QStyleOptionViewItem::OnlyOne;
+                style.drawPrimitive(QStyle::PE_PanelItemViewItem, &single, &p, nullptr);
+                p.setPen(pal.color(QPalette::HighlightedText));
+                p.drawText(single.rect.adjusted(12, 0, -12, 0), Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("Single Item (Active)"));
+
+                // Multi-column Beginning / Middle / End (non-QTreeView)
+                const QStyleOptionViewItem::ViewItemPosition cols[3] = {
+                    QStyleOptionViewItem::Beginning,
+                    QStyleOptionViewItem::Middle,
+                    QStyleOptionViewItem::End
+                };
+                for (int i = 0; i < 3; ++i) {
+                    QStyleOptionViewItem colOpt;
+                    colOpt.rect = QRect(xOff + 16 + i * 76, 94, 76, 36);
+                    colOpt.state = QStyle::State_Enabled | QStyle::State_Selected | QStyle::State_Active;
+                    colOpt.palette = pal;
+                    colOpt.viewItemPosition = cols[i];
+                    style.drawPrimitive(QStyle::PE_PanelItemViewItem, &colOpt, &p, nullptr);
+                }
+                p.setPen(pal.color(QPalette::HighlightedText));
+                p.drawText(QRect(xOff + 28, 94, 200, 36), Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("Multi-Col Row (Active)"));
+
+                // Inactive selection
+                QStyleOptionViewItem inact;
+                inact.rect = QRect(xOff + 16, 142, 228, 36);
+                inact.state = QStyle::State_Enabled | QStyle::State_Selected;
+                inact.palette = pal;
+                inact.viewItemPosition = QStyleOptionViewItem::OnlyOne;
+                style.drawPrimitive(QStyle::PE_PanelItemViewItem, &inact, &p, nullptr);
+                p.setPen(pal.color(QPalette::Inactive, QPalette::HighlightedText));
+                p.drawText(inact.rect.adjusted(12, 0, -12, 0), Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("Single Item (Inactive)"));
+            };
+
+            paintSide(0, darkPal, QStringLiteral("KuteDark (80% Opacity)"));
+            paintSide(260, lightPal, QStringLiteral("KuteLight (80% Opacity)"));
+            QVERIFY(canvas.save(outPath));
+        }
+    }
 };
 
 QTEST_MAIN(TestKute)
