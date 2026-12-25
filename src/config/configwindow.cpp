@@ -323,15 +323,15 @@ QWidget *ConfigWindow::buildTextureTab()
     m_surfaceTintSpin->setRange(0.0, 0.12);
     m_surfaceTintSpin->setSingleStep(0.01);
     m_surfaceTintSpin->setDecimals(3);
-    form->addRow(QStringLiteral("Surface Accent Tint (Pastel):"), m_surfaceTintSpin);
+    form->addRow(QStringLiteral("Base Surface Accent Tint:"), m_surfaceTintSpin);
 
     auto *matRow = new QHBoxLayout();
-    m_wellShadowsCheck = new QCheckBox(QStringLiteral("Recessed Well Inner Shadows"), page);
-    m_pointerGlowCheck = new QCheckBox(QStringLiteral("Pointer-Lit Glaze Hover"), page);
+    m_wellShadowsCheck = new QCheckBox(QStringLiteral("Sunken Well Inner Shadows"), page);
+    m_pointerGlowCheck = new QCheckBox(QStringLiteral("Pointer-Lit Hover Highlight"), page);
     matRow->addWidget(m_wellShadowsCheck);
     matRow->addWidget(m_pointerGlowCheck);
     matRow->addStretch();
-    form->addRow(QStringLiteral("Tactile Materials:"), matRow);
+    form->addRow(QStringLiteral("Surface & Sculpting:"), matRow);
 
     auto *gradRow = new QHBoxLayout();
     m_gradientModeCombo = new QComboBox(page);

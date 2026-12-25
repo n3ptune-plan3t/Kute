@@ -210,7 +210,7 @@ void KuteStyle::paintWellInnerShadow(QPainter *painter,
     topSh.setColorAt(1.0, Qt::transparent);
     painter->fillRect(QRectF(rect.left(), rect.top(), rect.width(), shadowH), topSh);
 
-    // Subtle bottom catchlight separating the recessed well edge from the surrounding Pastel canvas
+    // Subtle bottom catchlight separating the sunken well edge from the surrounding base canvas
     const qreal catchAlpha = qBound(0.0, (isDark ? 0.06 : 0.50) * depthScale, 0.65);
     painter->setPen(QPen(QColor(255, 255, 255, qRound(255.0 * catchAlpha)),
                          TextureEngine::snappedHairlineWidth(painter, 1.0)));
@@ -285,7 +285,7 @@ void KuteStyle::paintSpecularSheen(QPainter *painter, const QRectF &rect, const 
 
 void KuteStyle::paintTopInnerHighlight(QPainter *painter, const QRectF &rect, const QPainterPath &clip, bool isDark) const
 {
-    // Apple HIG dark-mode Z-axis elevation cue: gentle 1px inner top-edge rim
+    // Kute HIG sculpted control recipe: gentle 1px inner top-edge highlight
     if (!isDark || rect.height() < 12.0 || rect.width() < 12.0) {
         return;
     }
@@ -543,7 +543,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         const qreal clampedR = (radius <= 0.0) ? 0.0 : qMin(radius, qMin(r.width(), r.height()) * 0.5);
         const bool textured = m_texture.isSurfaceTextured(SurfaceControls);
 
-        // Apple + KDE HIG: prominent primary CTA in active windows, calm muted surface in inactive windows
+        // Kute HIG: prominent primary CTA in active windows, calm muted surface in inactive windows
         const bool isActiveWin = (option->state & State_Active);
         const bool primaryProminent = isDefault && enabled && isActiveWin;
         const bool isPressed = (option->state & State_Sunken);
@@ -556,7 +556,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         if (isPressed) {
             fill = primaryProminent ? mix(fill, Qt::black, 0.18) : mix(fill, accentColor(pal), 0.26);
         } else if (isChecked && !primaryProminent) {
-            // Distinct Glaze toggleable-on tint (clearly separated from momentary press/hover)
+            // Distinct checked/toggleable state tint (clearly separated from momentary press/hover)
             fill = mix(fill, accentColor(pal), isDark ? 0.28 : 0.18);
             if (hoverAmt > 0.001) {
                 fill = mix(fill, isDark ? Qt::white : accentColor(pal), 0.08 * hoverAmt);
@@ -1103,7 +1103,7 @@ void KuteStyle::drawControl(ControlElement element,
             && !(btn->features & QStyleOptionButton::Flat)
             && (btn->state & State_Enabled)
             && (btn->state & State_Active)) {
-            // Crisp HighlightedText + contrast-adapted icon on active primary CTA button (Apple HIG)
+            // Crisp accent.text_on + contrast-adapted icon on active primary CTA button (Kute HIG)
             QStyleOptionButton copy(*btn);
             copy.palette.setColor(QPalette::ButtonText, pal.color(QPalette::HighlightedText));
             if (!copy.icon.isNull()) {
@@ -1731,12 +1731,12 @@ void KuteStyle::drawComplexControl(ComplexControl control,
 
         QRectF track;
         if (horiz) {
-            track = QRectF(grooveRect.left(), grooveRect.center().y() - 2.5, grooveRect.width(), 5.0);
+            track = QRectF(grooveRect.left(), grooveRect.center().y() - 3.0, grooveRect.width(), 6.0);
         } else {
-            track = QRectF(grooveRect.center().x() - 2.5, grooveRect.top(), 5.0, grooveRect.height());
+            track = QRectF(grooveRect.center().x() - 3.0, grooveRect.top(), 6.0, grooveRect.height());
         }
         const QColor trackBg = mix(pal.color(QPalette::Window), pal.color(QPalette::WindowText), 0.16);
-        const QPainterPath trackPath = roundedRectPath(track, 2.5);
+        const QPainterPath trackPath = roundedRectPath(track, 3.0);
         painter->setPen(Qt::NoPen);
         painter->setBrush(trackBg);
         painter->drawPath(trackPath);
@@ -1754,7 +1754,7 @@ void KuteStyle::drawComplexControl(ComplexControl control,
         }
         const QColor fillAcc = pal.color(QPalette::Highlight);
         painter->setBrush(enabled ? fillAcc : mix(fillAcc, pal.color(QPalette::Window), 0.5));
-        painter->drawRoundedRect(filled, 2.5, 2.5);
+        painter->drawRoundedRect(filled, 3.0, 3.0);
 
         const QRectF h = QRectF(handleRect).adjusted(1.5, 1.5, -1.5, -1.5);
         QPainterPath hPath;
@@ -1971,7 +1971,7 @@ void KuteStyle::drawComplexControl(ComplexControl control,
         const bool hasCheck = (gb->subControls & SC_GroupBoxCheckBox);
         const QRect checkRect = hasCheck ? subControlRect(CC_GroupBox, gb, SC_GroupBoxCheckBox, widget) : QRect();
 
-        // Apple HIG grouped card: place card cleanly below the header title so borders never cut through text
+        // Kute HIG grouped panel: place frame cleanly below header title so borders never cut through text
         QRectF cardRect(frameRect);
         if (!gb->text.isEmpty() || hasCheck) {
             const int headerBottom = hasCheck ? qMax(labelRect.bottom(), checkRect.bottom()) : labelRect.bottom();
@@ -2022,7 +2022,7 @@ int KuteStyle::pixelMetric(PixelMetric metric, const QStyleOption *option, const
     const bool compact = (m_displayDensity == DisplayDensity::Compact);
     const bool comfy = (m_displayDensity == DisplayDensity::Comfortable);
 
-    // Apple HIG (4/8pt grid) + KDE HIG (Kirigami Units: small=4, medium=6, large=8)
+    // Kute Laptop HIG (docs/HIG.md): 4 px base grid, spacious default density
     switch (metric) {
     case PM_DefaultFrameWidth:
         return 1;
@@ -2032,25 +2032,27 @@ int KuteStyle::pixelMetric(PixelMetric metric, const QStyleOption *option, const
     case PM_ScrollBarExtent:
         return m_texture.settings().slimScrollBars ? 12 : 14;
     case PM_ScrollBarSliderMin:
-        return 28;
+        return 36;
     case PM_ScrollView_ScrollBarSpacing:
         return comfy ? 4 : 2;
     case PM_SliderThickness:
     case PM_SliderLength:
-        return compact ? 16 : (comfy ? 20 : 18);
+        return compact ? 16 : (comfy ? 22 : 20);
     case PM_ButtonMargin:
-        return compact ? 4 : (comfy ? 10 : 8);
+        return compact ? 4 : (comfy ? 12 : 8);
     case PM_ButtonShiftHorizontal:
-    case PM_ButtonShiftVertical:
         return 0;
+    case PM_ButtonShiftVertical:
+        return m_reducedMotion ? 0 : 1;
     case PM_LayoutHorizontalSpacing:
+        return compact ? 8 : (comfy ? 16 : 12);
     case PM_LayoutVerticalSpacing:
-        return compact ? 6 : (comfy ? 12 : 8);
+        return compact ? 8 : (comfy ? 20 : 16);
     case PM_LayoutLeftMargin:
     case PM_LayoutTopMargin:
     case PM_LayoutRightMargin:
     case PM_LayoutBottomMargin:
-        return compact ? 8 : (comfy ? 16 : 12);
+        return compact ? 12 : (comfy ? 24 : 20);
     case PM_ButtonIconSize:
     case PM_SmallIconSize:
         return 16;
@@ -2108,13 +2110,13 @@ int KuteStyle::pixelMetric(PixelMetric metric, const QStyleOption *option, const
     case PM_IndicatorHeight:
     case PM_ExclusiveIndicatorWidth:
     case PM_ExclusiveIndicatorHeight:
-        return compact ? 16 : (comfy ? 20 : 18);
+        return compact ? 16 : (comfy ? 22 : 20);
     case PM_DialogButtonsSeparator:
-        return compact ? 8 : (comfy ? 12 : 10);
+        return compact ? 8 : (comfy ? 16 : 12);
     case PM_DialogButtonsButtonHeight:
-        return compact ? 28 : (comfy ? 36 : 32);
+        return compact ? 28 : (comfy ? 40 : 36);
     case PM_DialogButtonsButtonWidth:
-        return compact ? 72 : (comfy ? 92 : 84);
+        return compact ? 72 : (comfy ? 96 : 88);
     case PM_DockWidgetTitleMargin:
         return compact ? 4 : (comfy ? 8 : 6);
     case PM_DockWidgetFrameWidth:
@@ -2125,7 +2127,7 @@ int KuteStyle::pixelMetric(PixelMetric metric, const QStyleOption *option, const
     case PM_TitleBarHeight:
         return compact ? 28 : (comfy ? 36 : 32);
     case PM_SplitterWidth:
-        return compact ? 4 : (comfy ? 8 : 6);
+        return compact ? 6 : 8;
     default:
         break;
     }
@@ -2146,7 +2148,7 @@ int KuteStyle::layoutSpacing(QSizePolicy::ControlType control1,
     const int normal = compact ? 6 : (comfy ? 12 : 8);
     const int wide = compact ? 12 : (comfy ? 20 : 16);
 
-    // Proximity grouping (Apple HIG & KDE HIG):
+    // Proximity grouping (Kute Laptop HIG):
     // 1. Separate distinct GroupBoxes/TabWidgets generously
     const bool isContainer1 = (control1 == QSizePolicy::GroupBox || control1 == QSizePolicy::TabWidget);
     const bool isContainer2 = (control2 == QSizePolicy::GroupBox || control2 == QSizePolicy::TabWidget);
@@ -2182,7 +2184,7 @@ int KuteStyle::styleHint(StyleHint hint,
 {
     switch (hint) {
     case SH_ScrollBar_Transient:
-        return m_texture.settings().slimScrollBars ? 1 : 0;
+        return 0;
     case SH_ItemView_ActivateItemOnSingleClick:
         return m_singleClick ? 1 : 0;
     case SH_ItemView_ShowDecorationSelected:
@@ -2222,9 +2224,9 @@ QSize KuteStyle::sizeFromContents(ContentsType type,
 {
     const bool compact = (m_displayDensity == DisplayDensity::Compact);
     const bool comfy = (m_displayDensity == DisplayDensity::Comfortable);
-    const int minCtrlH = compact ? 28 : (comfy ? 36 : 32);
-    const int minBtnW = compact ? 72 : (comfy ? 92 : 84);
-    const int minMenuH = compact ? 24 : (comfy ? 30 : 27);
+    const int minCtrlH = compact ? 28 : (comfy ? 40 : 36);
+    const int minBtnW = compact ? 72 : (comfy ? 96 : 88);
+    const int minMenuH = compact ? 26 : (comfy ? 40 : 36);
 
     QSize sz = QProxyStyle::sizeFromContents(type, option, size, widget);
     if (type == CT_PushButton) {
@@ -2242,7 +2244,7 @@ QSize KuteStyle::sizeFromContents(ContentsType type,
                 sz.setWidth(qMax(w, minCtrlH));
             } else {
                 // Ensure consistent padding without double-adding on top of QProxyStyle's button margin
-                const int bPad = compact ? 10 : (comfy ? 14 : 12);
+                const int bPad = compact ? 12 : (comfy ? 20 : 16);
                 sz.setWidth(qMax(sz.width(), size.width() + bPad * 2));
                 if (!(btn->features & QStyleOptionButton::Flat)) {
                     sz.setWidth(qMax(sz.width(), minBtnW));
@@ -2266,13 +2268,16 @@ QSize KuteStyle::sizeFromContents(ContentsType type,
         sz.setWidth(size.width() + hPad * 2);
         sz.setHeight(qMax(size.height() + vPad * 2, compact ? 24 : (comfy ? 28 : 26)));
     } else if (type == CT_TabBarTab) {
-        const int tabPad = compact ? 10 : (comfy ? 14 : 12);
+        const int tabPad = compact ? 12 : (comfy ? 20 : 16);
         sz.setWidth(qMax(sz.width(), size.width() + tabPad * 2));
         sz.setHeight(qMax(sz.height(), minCtrlH));
     } else if (type == CT_HeaderSection) {
         sz.setHeight(qMax(sz.height(), minMenuH));
+    } else if (type == CT_CheckBox || type == CT_RadioButton) {
+        const int minTargetH = compact ? 24 : 32;
+        sz.setHeight(qMax(sz.height(), minTargetH));
     } else if (type == CT_ItemViewItem) {
-        const int minItemH = compact ? 22 : (comfy ? 30 : 26);
+        const int minItemH = compact ? 26 : (comfy ? 40 : 36);
         sz.setHeight(qMax(sz.height(), minItemH));
     }
     return sz;

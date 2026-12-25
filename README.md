@@ -1,13 +1,13 @@
-# Kute 0.2.0
+# Kute 0.2.1
 
-A modern, lightweight, **texture-capable alternative to `qt6ct` + Qt's `Fusion` style**, built from scratch for **Qt 6 (6.4–6.12+)**, **Wayland compositors** (`niri`, KWin 6.7+, COSMIC, Mutter, `scroll`), and deep **KDE Plasma 6.7+ / KF6** integration unifying the **Apple HIG** and **KDE HIG**.
+A modern, lightweight, **texture-capable alternative to `qt6ct` + Qt's `Fusion` style**, built from scratch for **Qt 6 (6.4–6.12+)**, **Wayland compositors** (`niri`, KWin 6.7+, COSMIC, Mutter, `scroll`), and deep **KDE Plasma 6.7+ / KF6** integration designed around Kute's own first-principles [**Qt6 Laptop HIG**](docs/HIG.md).
 
 ## Highlights
 
 1. **Eye-Friendly Default Palettes (`KuteDark.colors` & `KuteLight.colors`)**
    - Zero pure `#000000`/`#FFFFFF` halation and zero neon glare: calm graphite/slate surfaces for Dark mode and warm alabaster-paper surfaces for Light mode.
    - Four clearly distinguishable Z-axis surface tiers (View, Window, Elevated Button/Card, Header/Tooltip), WCAG AA+ contrast (>= 4.5:1 across semantic/selection roles, >= 7:1 across primary text), and full `[Colors:Header]`, `[Colors:Complementary]`, `[ColorEffects:Disabled]`, `[ColorEffects:Inactive]`, and `[WM]` groups.
-2. **Apple HIG + KDE HIG Unified Craft (`KuteStyle`)**
+2. **Kute Laptop HIG Craft (`KuteStyle`)**
    - **Prominent Primary CTA vs. Secondary Controls**: default buttons use a calm accent fill with crisp `HighlightedText`, while dark-mode elevated controls get a subtle 1px inner top rim.
    - **Soft Dual-Ring Focus Halo**: translucent outer focus halo around crisp accent borders for immediate keyboard-focus clarity without harsh outlines.
    - **Real-World App Polish**: clean Apple-style grouped `QGroupBox` cards (border never overlaps title text, full checkable `SC_GroupBoxCheckBox` support), split-clip dual-color `QProgressBar` text readable across any percentage boundary, all 4 `QTabBar` orientations (`North`/`South`/`West`/`East`), crisp `PE_IndicatorHeaderArrow` sort indicators, compact `"..."` / `"+"` browse buttons, frameless inline `QLineEdit` support (for Dolphin/table cell renames), `CC_ToolButton` split dropdowns, frameless `QStatusBar` items, and safe `QStyleSheetStyle` coexistence.
@@ -26,7 +26,7 @@ A modern, lightweight, **texture-capable alternative to `qt6ct` + Qt's `Fusion` 
    - `Compact` / `Default` / `Comfortable` display density, `Card` / `Underline` tab bar style across all 4 orientations, full-width `QTreeView` alternating-row branch gutter, and Ignored Applications list UI in `kute-config`.
 
 7. **Kute 0.0.7 Spatial Rhythm & Apple/KDE HIG Spacing Overhaul**
-   - Strict 4px/2px spacing sub-grid aligned with Apple HIG (`8pt` control gaps, `12–16pt` container padding) and KDE Kirigami `Units` (`smallSpacing=4`, `mediumSpacing=6`, `largeSpacing=8`).
+   - Strict 4 px spatial rhythm (`docs/HIG.md`): `12 px` horizontal / `16 px` vertical control gaps, `20 px` dialog margins, `36 px` Default control height (`28 px` Compact / `40 px` Comfortable), `32 px` minimum checkbox/radio hit height, and `8 px` splitters.
    - Added `KuteStyle::layoutSpacing()` for semantic proximity grouping (tight label-to-input & `LineEdit`+`...` pairs, medium sibling controls, generous `GroupBox`/`TabWidget` separation).
    - Unified `.adjusted(1.0, 1.0, -1.0, -1.0)` outer insets across `QPushButton`, `QLineEdit`, `QComboBox`, and `QSpinBox` so adjacent controls share identical baselines.
    - Balanced `CT_MenuItem`, `CT_MenuBarItem`, `CT_HeaderSection`, `CT_ItemViewItem`, and `CT_PushButton` sizing across `Compact` (`28px`), `Default` (`32px`), and `Comfortable` (`36px`) densities.
@@ -36,7 +36,7 @@ A modern, lightweight, **texture-capable alternative to `qt6ct` + Qt's `Fusion` 
 
 8. **Kute 0.0.8 HIG-Grounded Procedural Texture Overhaul**
    - Rebuilt all 5 procedural generators (`PaperGrain`, `BrushedMetal`, `LinenWeave`, `MicroDot`, `FrostedGlass`) around **seamless toroidal/periodic noise** centered at mid-gray (`128`) so `SoftLight`/`Overlay` never shifts surface luminance or breaks WCAG contrast.
-   - Fixed the `FrostedGlass` tiled horizontal-stripe seam by removing the baked per-tile gradient and rendering a **single non-tiled optical sheen pass** once per `SurfaceMenus`/`SurfaceToolbars` widget (Apple Liquid Glass / Fluent Acrylic recipe).
+   - Fixed the `FrostedGlass` tiled horizontal-stripe seam by removing the baked per-tile gradient and rendering a **single non-tiled optical sheen pass** once per `SurfaceMenus`/`SurfaceToolbars` widget (single-pass optical sheen).
    - Added **High Contrast flattening** (`TextureEngine::setHighContrast()`) and **per-surface deference attenuation** (`SurfaceInputs` `0.45`, `SurfaceWindow`/`SurfaceMenus` `0.85`, `SurfaceToolbars` `0.90`, `SurfaceControls` `1.00`, Light surfaces `0.82` perceptual balance).
 
 9. **Kute 0.0.9 — 1080p Laptop IPS & Low-Brightness Color Calibration**
@@ -74,3 +74,7 @@ kute-ctl set-blur menus on 0.92
 kute-ctl generate-scheme --from-json ~/.cache/noctalia/palette.json --apply
 kute-ctl sync-kde
 ```
+
+## Design Specification
+
+Kute follows its own first-principles **Qt6 Laptop Human Interface Guidelines** in [`docs/HIG.md`](docs/HIG.md).

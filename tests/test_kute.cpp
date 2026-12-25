@@ -123,7 +123,7 @@ QPixmap renderShowcase(const QString &schemePath, const QString &titleText)
     auto *t1Lay = new QVBoxLayout(tab1);
 
     auto *editRow = new QHBoxLayout();
-    auto *edit = new QLineEdit(QStringLiteral("Calm eye-friendly surfaces + Apple & KDE HIG ergonomics"), tab1);
+    auto *edit = new QLineEdit(QStringLiteral("Lightly sculpted controls + Kute Laptop HIG ergonomics"), tab1);
     auto *browseBtn = new QPushButton(QStringLiteral("..."), tab1);
     editRow->addWidget(edit, 1);
     editRow->addWidget(browseBtn);
@@ -205,7 +205,7 @@ QPixmap renderShowcase(const QString &schemePath, const QString &titleText)
     lay->addWidget(tabs);
 
     auto *statusBar = new QStatusBar(&win);
-    statusBar->showMessage(QStringLiteral("Ready — Kute 0.2.0 (Unified Menu, Tab & Button Sizing)"));
+    statusBar->showMessage(QStringLiteral("Ready — Kute 0.2.1 (Unified Menu, Tab & Button Sizing)"));
     lay->addWidget(statusBar);
 
     win.show();
@@ -333,7 +333,7 @@ private slots:
             // Distinct surface tiers & no harsh pure black/white
             QVERIFY(win != view && win != btn && view != btn);
             QVERIFY(win != Qt::black && win != Qt::white);
-            QVERIFY(view != Qt::black && view != Qt::white);
+            QVERIFY(view != Qt::black); // Kute Laptop HIG allows #FFFFFF for surface.raised in Light mode
             QVERIFY(fg != Qt::black && fg != Qt::white);
 
             // WCAG AA+ legibility across primary, selection, and semantic colors
@@ -518,8 +518,8 @@ private slots:
         style->setTextureSettings(ts);
         qApp->setStyle(style);
 
-        QCOMPARE(style->pixelMetric(QStyle::PM_LayoutHorizontalSpacing), 8);
-        QCOMPARE(style->pixelMetric(QStyle::PM_LayoutVerticalSpacing), 8);
+        QCOMPARE(style->pixelMetric(QStyle::PM_LayoutHorizontalSpacing), 12);
+        QCOMPARE(style->pixelMetric(QStyle::PM_LayoutVerticalSpacing), 16);
         QCOMPARE(style->pixelMetric(QStyle::PM_ToolBarIconSize), 22);
         QCOMPARE(style->styleHint(QStyle::SH_Menu_SloppySubMenus), 1);
         QCOMPARE(style->styleHint(QStyle::SH_ItemView_ShowDecorationSelected), 1);
@@ -662,21 +662,26 @@ private slots:
         QCOMPARE(style->tabBarStyle(), TabBarStyle::Card);
     }
 
-    void testAppleAndKdeHigSpacingGrid()
+    void testKuteLaptopHigSpacingGrid()
     {
         auto *style = new KuteStyle();
         qApp->setStyle(style);
 
-        // Default density lands on clean 4px/2px sub-grid metrics
+        // Default spacious density lands on exact Kute Laptop HIG 4px base grid (docs/HIG.md)
         style->setDisplayDensity(DisplayDensity::Default);
-        QCOMPARE(style->pixelMetric(QStyle::PM_LayoutHorizontalSpacing), 8);
-        QCOMPARE(style->pixelMetric(QStyle::PM_LayoutVerticalSpacing), 8);
-        QCOMPARE(style->pixelMetric(QStyle::PM_LayoutLeftMargin), 12);
+        QCOMPARE(style->pixelMetric(QStyle::PM_LayoutHorizontalSpacing), 12);
+        QCOMPARE(style->pixelMetric(QStyle::PM_LayoutVerticalSpacing), 16);
+        QCOMPARE(style->pixelMetric(QStyle::PM_LayoutLeftMargin), 20);
         QCOMPARE(style->pixelMetric(QStyle::PM_ButtonMargin), 8);
         QCOMPARE(style->pixelMetric(QStyle::PM_ToolBarItemSpacing), 6);
         QCOMPARE(style->pixelMetric(QStyle::PM_CheckBoxLabelSpacing), 8);
-        QCOMPARE(style->pixelMetric(QStyle::PM_DialogButtonsButtonWidth), 84);
-        QCOMPARE(style->pixelMetric(QStyle::PM_SplitterWidth), 6);
+        QCOMPARE(style->pixelMetric(QStyle::PM_IndicatorWidth), 20);
+        QCOMPARE(style->pixelMetric(QStyle::PM_DialogButtonsButtonWidth), 88);
+        QCOMPARE(style->pixelMetric(QStyle::PM_DialogButtonsButtonHeight), 36);
+        QCOMPARE(style->pixelMetric(QStyle::PM_SplitterWidth), 8);
+        QCOMPARE(style->pixelMetric(QStyle::PM_ScrollBarExtent), 12);
+        QCOMPARE(style->pixelMetric(QStyle::PM_ScrollBarSliderMin), 36);
+        QCOMPARE(style->styleHint(QStyle::SH_ScrollBar_Transient), 0);
         QVERIFY(style->pixelMetric(QStyle::PM_TabBarBaseHeight) >= 2);
 
         // Proximity grouping: companion/label tight < sibling normal < container wide
@@ -688,7 +693,7 @@ private slots:
         QVERIFY(tightPair < normalSibling);
         QVERIFY(groupGap > normalSibling);
 
-        // Compact / Default / Comfortable scale monotonically with square compact buttons
+        // Compact (28px) / Default (36px) / Comfortable (40px) scale monotonically
         QStyleOptionButton dotsOpt;
         dotsOpt.text = QStringLiteral("...");
         style->setDisplayDensity(DisplayDensity::Compact);
@@ -696,15 +701,22 @@ private slots:
         QCOMPARE(compactDots.height(), 28);
         style->setDisplayDensity(DisplayDensity::Default);
         const QSize defaultDots = style->sizeFromContents(QStyle::CT_PushButton, &dotsOpt, QSize(14, 14));
-        QCOMPARE(defaultDots.height(), 32);
+        QCOMPARE(defaultDots.height(), 36);
         style->setDisplayDensity(DisplayDensity::Comfortable);
         const QSize comfyDots = style->sizeFromContents(QStyle::CT_PushButton, &dotsOpt, QSize(14, 14));
-        QCOMPARE(comfyDots.height(), 36);
+        QCOMPARE(comfyDots.height(), 40);
         QVERIFY(compactDots.height() < defaultDots.height() && defaultDots.height() < comfyDots.height());
 
-        // Zero pressed button text jitter (specular sheen communicates press)
+        // CheckBox / RadioButton minimum 32px touchpad hit target in Default density
+        style->setDisplayDensity(DisplayDensity::Default);
+        QStyleOptionButton cbOpt;
+        cbOpt.text = QStringLiteral("Enable option");
+        const QSize cbSz = style->sizeFromContents(QStyle::CT_CheckBox, &cbOpt, QSize(100, 18));
+        QVERIFY(cbSz.height() >= 32);
+
+        // Chapter 5: 1px vertical tactile press shift when motion is enabled
         QCOMPARE(style->pixelMetric(QStyle::PM_ButtonShiftHorizontal), 0);
-        QCOMPARE(style->pixelMetric(QStyle::PM_ButtonShiftVertical), 0);
+        QCOMPARE(style->pixelMetric(QStyle::PM_ButtonShiftVertical), 1);
 
         // Symmetric subElementRect padding relative to QProxyStyle (preserves embedded actions & flat editors)
         style->setDisplayDensity(DisplayDensity::Default);
@@ -873,7 +885,7 @@ private slots:
     {
         const QPixmap darkShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors"),
-            QStringLiteral("Kute 0.2.0 — Kute Dark (Unified Compact Bar Rhythm)")
+            QStringLiteral("Kute 0.2.1 — Kute Dark (Unified Compact Bar Rhythm)")
         );
         QVERIFY(!darkShot.isNull());
         const QString darkOut = qEnvironmentVariable("KUTE_PREVIEW_DARK_OUT");
@@ -883,7 +895,7 @@ private slots:
 
         const QPixmap lightShot = renderShowcase(
             QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteLight.colors"),
-            QStringLiteral("Kute 0.2.0 — Kute Light (Unified Compact Bar Rhythm)")
+            QStringLiteral("Kute 0.2.1 — Kute Light (Unified Compact Bar Rhythm)")
         );
         QVERIFY(!lightShot.isNull());
         const QString lightOut = qEnvironmentVariable("KUTE_PREVIEW_LIGHT_OUT");
@@ -894,7 +906,7 @@ private slots:
 
     void testLightweightDefaultsAndZeroOverheadAnimator()
     {
-        // Default configuration is opaque & zero-blur per Breeze/Adwaita HIG
+        // Default configuration is opaque & zero-blur per Kute Laptop HIG (docs/HIG.md)
         const TextureSettings defaults;
         QCOMPARE(defaults.blurBehindMenus, false);
         QCOMPARE(defaults.blurBehindWindows, false);
@@ -1012,7 +1024,7 @@ private slots:
         auto *lay = new QVBoxLayout(&win);
         lay->setContentsMargins(20, 20, 20, 20);
         lay->setSpacing(14);
-        auto *title = new QLabel(QStringLiteral("Kute 0.2.0 — Winter Frost Edge Effect (Opt-In, Zero Idle CPU)"), &win);
+        auto *title = new QLabel(QStringLiteral("Kute 0.2.1 — Winter Frost Edge Effect (Opt-In, Zero Idle CPU)"), &win);
         QFont tf = title->font(); tf.setBold(true); title->setFont(tf);
         lay->addWidget(title);
         auto *input = new QLineEdit(&win);
@@ -1061,7 +1073,7 @@ private slots:
         auto *llay = new QVBoxLayout(&lwin);
         llay->setContentsMargins(20, 20, 20, 20);
         llay->setSpacing(14);
-        auto *ltitle = new QLabel(QStringLiteral("Kute 0.2.0 — Light Mode Winter Frost + Pill Tabs"), &lwin);
+        auto *ltitle = new QLabel(QStringLiteral("Kute 0.2.1 — Light Mode Winter Frost + Pill Tabs"), &lwin);
         QFont ltf = ltitle->font(); ltf.setBold(true); ltitle->setFont(ltf);
         llay->addWidget(ltitle);
 
@@ -1103,8 +1115,8 @@ private slots:
             int expectedMinH;
         } cases[] = {
             { DisplayDensity::Compact,     28 },
-            { DisplayDensity::Default,     32 },
-            { DisplayDensity::Comfortable, 36 },
+            { DisplayDensity::Default,     36 },
+            { DisplayDensity::Comfortable, 40 },
         };
 
         for (const auto &c : cases) {
@@ -1122,7 +1134,7 @@ private slots:
         }
     }
 
-    void testTokamakMaterialSystemAndCriticallyDampedAnimator()
+    void testKuteHigSurfaceTiersAndCriticallyDampedAnimator()
     {
         // 1. Verify defaults
         const TextureSettings defaults;
@@ -1155,7 +1167,7 @@ private slots:
         anim.clearPointerPos(&dummy);
         QVERIFY(!anim.pointerPos(&dummy).has_value());
 
-        // 4. Render 0.2.0 Material Showcase (Pastel + Wells + Glaze toggle/hover + Segmented Tabs)
+        // 4. Render 0.2.1 Kute Laptop HIG Showcase (Sunken Wells + Sculpted Controls + Segmented Tabs)
         const QString darkScheme = QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteCatppuccinMocha.colors");
         KdeDecorationColors deco;
         const auto palOpt = KdeColorScheme::loadPalette(darkScheme, &deco);
@@ -1186,18 +1198,18 @@ private slots:
         lay->setContentsMargins(18, 18, 18, 18);
         lay->setSpacing(12);
 
-        auto *title = new QLabel(QStringLiteral("Kute 0.2.0 — Tactile Material System (Pastel • Wells • Glaze)"), &win);
+        auto *title = new QLabel(QStringLiteral("Kute 0.2.1 — Qt6 Laptop HIG (Sunken Wells • Sculpted Controls)"), &win);
         QFont tf = title->font(); tf.setBold(true); title->setFont(tf);
         lay->addWidget(title);
 
         auto *tabs = new QTabBar(&win);
         tabs->setDrawBase(false);
-        tabs->addTab(QStringLiteral("Pastel Canvas"));
-        tabs->addTab(QStringLiteral("Recessed Wells"));
-        tabs->addTab(QStringLiteral("Glaze Controls"));
+        tabs->addTab(QStringLiteral("Base Canvas"));
+        tabs->addTab(QStringLiteral("Sunken Wells"));
+        tabs->addTab(QStringLiteral("Sculpted Controls"));
         lay->addWidget(tabs);
 
-        auto *wellBox = new QGroupBox(QStringLiteral("Recessed Well Container"), &win);
+        auto *wellBox = new QGroupBox(QStringLiteral("Sunken Well Container"), &win);
         auto *wLay = new QVBoxLayout(wellBox);
         wLay->setSpacing(10);
 
@@ -1212,10 +1224,10 @@ private slots:
 
         auto *btnRow = new QHBoxLayout();
         auto *stdBtn = new QPushButton(QStringLiteral("Standard"), wellBox);
-        auto *togBtn = new QPushButton(QStringLiteral("Toggled On"), wellBox);
+        auto *togBtn = new QPushButton(QStringLiteral("Checked state"), wellBox);
         togBtn->setCheckable(true);
         togBtn->setChecked(true);
-        auto *ctaBtn = new QPushButton(QStringLiteral("Primary Glaze"), wellBox);
+        auto *ctaBtn = new QPushButton(QStringLiteral("Primary action"), wellBox);
         ctaBtn->setDefault(true);
         btnRow->addWidget(stdBtn);
         btnRow->addWidget(togBtn);

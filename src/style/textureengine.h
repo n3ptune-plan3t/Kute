@@ -21,7 +21,7 @@ public:
     void setSettings(const TextureSettings &settings);
     const TextureSettings &settings() const { return m_settings; }
 
-    // Apple/Fluent HIG accessibility rule: flatten procedural textures when High Contrast is active.
+    // Kute Laptop HIG accessibility rule: flatten procedural textures when High Contrast is active.
     void setHighContrast(bool enabled);
     bool highContrast() const { return m_highContrast; }
 

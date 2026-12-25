@@ -110,9 +110,9 @@ struct TextureSettings {
     int scrollbarRadius = 6;
     qreal borderContrast = 1.0;
     qreal sheenStrength = 0.06;
-    qreal surfaceTintStrength = 0.035;                    // 0.0..0.12 accent-tinted Pastel base surfaces
-    bool wellInnerShadows = true;                         // Recessed Wells with soft top inner shadow + hairline
-    bool pointerGlow = true;                              // Pointer-lit Glaze hover bloom on interactive controls
+    qreal surfaceTintStrength = 0.035;                    // 0.0..0.12 subtle accent tint on base surfaces (Kute HIG)
+    bool wellInnerShadows = true;                         // Sunken surface wells with soft top inner edge + hairline (Kute HIG)
+    bool pointerGlow = true;                              // Pointer-lit hover highlight on sculpted controls (Kute HIG)
     GradientFillMode gradientMode = GradientFillMode::Vertical;
     qreal gradientStrength = 0.06;
     SeasonalEffect seasonalEffect = SeasonalEffect::None; // Opt-in zero-idle-cost edge frost & snow cap
@@ -124,7 +124,7 @@ struct TextureSettings {
     bool windowAnchoredTiling = true; // Seamless tiling across child widgets
 
     // Compositor blur & translucency (Wayland ext-background-effect-v1 / kde-blur)
-    // Off by default per KDE Breeze / GNOME Adwaita HIG: opaque tonal surfaces guarantee
+    // Off by default per Kute Laptop HIG (docs/HIG.md): opaque, softly lit surfaces protect
     // legibility and zero compositor blur overhead; opt in via presets or settings.
     bool blurBehindMenus = false;
     bool blurBehindWindows = false;
@@ -133,7 +133,7 @@ struct TextureSettings {
 
     // Micro-animations (automatically disabled if reducedMotion or AnimationDurationFactor == 0)
     bool enableAnimations = true;
-    int animationDurationMs = 135;
+    int animationDurationMs = 80;
 
     TextureProfile profileForSurface(TextureSurfaceFlag flag) const
     {

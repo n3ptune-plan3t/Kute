@@ -460,7 +460,7 @@ QPainter::CompositionMode TextureEngine::toCompositionMode(TextureBlend blend)
 
 qreal TextureEngine::surfaceDeferenceFactor(TextureSurfaceFlag surfaceFlag)
 {
-    // Apple HIG & Fluent Design deference hierarchy:
+    // Kute Laptop HIG surface deference hierarchy:
     // Calm reading/typing fields receive the lightest grain; elevated controls keep full tactility.
     switch (surfaceFlag) {
     case SurfaceInputs:   return 0.45;
@@ -870,7 +870,7 @@ void TextureEngine::paintSurfaceTexture(QPainter *painter,
     }
 
     // Single non-tiled optical light sheen for FrostedGlass on elevated transient surfaces
-    // (Apple Liquid Glass / Fluent Acrylic recipe — eliminates tiled horizontal stripe seams).
+    // (Single-pass optical sheen — eliminates tiled horizontal stripe seams).
     if (profile.type == TextureType::FrostedGlass
         && (surfaceFlag == SurfaceMenus || surfaceFlag == SurfaceToolbars)
         && rect.height() >= 16.0) {
