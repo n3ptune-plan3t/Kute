@@ -849,11 +849,25 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         const bool selected = vopt->state & State_Selected;
         const bool alt = vopt->features & QStyleOptionViewItem::Alternate;
         if (selected) {
+            const qreal selAlpha = m_texture.settings().selectionOpacity;
             QColor fill = pal.color(QPalette::Highlight);
             if (!(vopt->state & State_Active)) {
                 fill = mix(fill, pal.color(QPalette::Window), 0.38);
             }
-            painter->fillRect(rowRect, m_texture.makeGradientBrush(QRectF(rowRect), fill, false, 0.30));
+            const bool activeSel = (vopt->state & State_Active);
+            fill.setAlphaF(activeSel ? selAlpha : (selAlpha * 0.78));
+            const QRectF rr(rowRect);
+            painter->fillRect(rowRect, m_texture.makeGradientBrush(rr, fill, false, 0.30));
+            if (selAlpha < 0.99) {
+                QColor edge = pal.color(QPalette::Highlight);
+                edge.setAlphaF(qMin(1.0, selAlpha + 0.16) * (activeSel ? 0.65 : 0.40));
+                painter->save();
+                painter->setPen(QPen(edge, penW));
+                painter->drawLine(rr.topLeft(), rr.topRight());
+                painter->drawLine(rr.bottomLeft(), rr.bottomRight());
+                painter->restore();
+            }
+            m_texture.paintWinterFrostOverlay(painter, rr, QPainterPath(), isDark, true, true, false, true);
         } else if (alt) {
             painter->fillRect(rowRect, pal.color(QPalette::AlternateBase));
         }
@@ -886,23 +900,38 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
 
         const QRectF r = QRectF(option->rect).adjusted(2.0, 1.0, -2.0, -1.0);
         const qreal itemR = qMin(scaledRadius(radius, 2.0), qMin(r.width(), r.height()) * 0.5);
+        const bool activeSel = (option->state & State_Active);
+        const qreal selAlpha = m_texture.settings().selectionOpacity;
         QColor fill = selected
                           ? pal.color(QPalette::Highlight)
                           : mix(mix(pal.color(QPalette::Base), pal.color(QPalette::Text), 0.05),
                                 accentColor(pal), 0.06);
-        if (selected && !(option->state & State_Active)) {
-            fill = mix(fill, pal.color(QPalette::Window), 0.38);
+        if (selected) {
+            if (!activeSel) {
+                fill = mix(fill, pal.color(QPalette::Window), 0.38);
+            }
+            fill.setAlphaF(activeSel ? selAlpha : (selAlpha * 0.78));
         }
+        const QPainterPath path = roundedRectPath(r, itemR);
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, itemR > 0.0);
         if (selected && m_texture.isSurfaceTextured(SurfaceControls)) {
-            const QPainterPath path = roundedRectPath(r, itemR);
             painter->fillPath(path, m_texture.makeGradientBrush(r, fill, false, 0.35));
             m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, 0.8, widget, &pal);
         } else {
             painter->setPen(Qt::NoPen);
             painter->setBrush(fill);
-            painter->drawRoundedRect(r, itemR, itemR);
+            painter->drawPath(path);
+        }
+        if (selected && selAlpha < 0.99) {
+            QColor edge = pal.color(QPalette::Highlight);
+            edge.setAlphaF(qMin(1.0, selAlpha + 0.16) * (activeSel ? 0.85 : 0.55));
+            painter->setBrush(Qt::NoBrush);
+            painter->setPen(QPen(edge, penW));
+            painter->drawPath(path);
+        }
+        if (selected) {
+            m_texture.paintWinterFrostOverlay(painter, r, path, isDark, true, true, false, true);
         }
         painter->restore();
         return;
@@ -966,6 +995,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
                                                  : pal.color(QPalette::Base);
         painter->fillPath(path, fill);
         m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, 0.7, widget, &pal);
+        m_texture.paintWinterFrostOverlay(painter, r, path, (checked || partial) ? (fill.lightnessF() < 0.5) : isDark, true, true, false, true);
         painter->setPen(QPen((checked || partial) ? acc : borderColor(pal, focused ? 1.0 : 0.0, hoverAmt, enabled),
                              focused ? penW * 1.4 : penW * 1.1));
         painter->drawPath(path);
@@ -1000,10 +1030,17 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
             ep.addEllipse(r);
             paintFocusHalo(painter, ep, pal, 1.0, penW);
         }
-        painter->setBrush(checked ? acc : pal.color(QPalette::Base));
+        const QColor radFill = checked ? acc : pal.color(QPalette::Base);
+        QPainterPath radPath;
+        radPath.addEllipse(r);
+        painter->setBrush(radFill);
+        painter->setPen(Qt::NoPen);
+        painter->drawPath(radPath);
+        m_texture.paintWinterFrostOverlay(painter, r, radPath, checked ? (radFill.lightnessF() < 0.5) : isDark, true, true, false, true);
+        painter->setBrush(Qt::NoBrush);
         painter->setPen(QPen(checked ? acc : borderColor(pal, focused ? 1.0 : 0.0, hoverAmt, enabled),
                              focused ? penW * 1.4 : penW * 1.1));
-        painter->drawEllipse(r);
+        painter->drawPath(radPath);
         if (checked) {
             painter->setPen(Qt::NoPen);
             painter->setBrush(pal.color(QPalette::HighlightedText));
@@ -1294,14 +1331,22 @@ void KuteStyle::drawControl(ControlElement element,
     }
 
     case CE_ProgressBarGroove: {
-        const QRectF r = TextureEngine::snappedRect(QRectF(option->rect), painter);
-        const QPainterPath path = roundedRectPath(r, radius);
+        const bool isSlim = (option->rect.height() <= 10);
+        // Reserve top breathing room when embedded tightly under item text (e.g. Dolphin Places bar)
+        QRectF raw(option->rect);
+        if (isSlim && raw.height() >= 6.0) {
+            raw.adjust(0.0, 2.0, 0.0, 0.0);
+        }
+        const QRectF r = TextureEngine::snappedRect(raw, painter);
+        const qreal pbR = qMin(radius, r.height() * 0.5);
+        const QPainterPath path = roundedRectPath(r, pbR);
         const QColor bg = mix(pal.color(QPalette::Base), pal.color(QPalette::Window), 0.35);
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, true);
         painter->fillPath(path, bg);
         m_texture.paintSurfaceTexture(painter, r, SurfaceInputs, bg, path, 0.75, widget, &pal);
-        paintWellInnerShadow(painter, r, path, pal.color(QPalette::Window).lightnessF() < 0.5, 0.90);
+        paintWellInnerShadow(painter, r, path, pal.color(QPalette::Window).lightnessF() < 0.5, isSlim ? 0.65 : 0.90);
+        m_texture.paintWinterFrostOverlay(painter, r, path, pal.color(QPalette::Window).lightnessF() < 0.5, !isSlim, true, false, true);
         painter->setPen(QPen(borderColor(pal, 0.0, 0.0, true), penW));
         painter->drawPath(path);
         painter->restore();
@@ -1315,11 +1360,22 @@ void KuteStyle::drawControl(ControlElement element,
         const qreal frac = (range > 0) ? qBound(0.0, qreal(pb->progress - pb->minimum) / range, 1.0) : 0.35;
         if (frac <= 0.001) return;
 
-        QRect inner = pb->rect.adjusted(2, 2, -2, -2);
-        QRect filled(inner.left(), inner.top(), qRound(inner.width() * frac), inner.height());
+        const bool isSlim = (pb->rect.height() <= 10);
+        QRect adjustedRect = pb->rect;
+        if (isSlim && adjustedRect.height() >= 6) {
+            adjustedRect.adjust(0, 2, 0, 0);
+        }
+        const int inset = isSlim ? 1 : 2;
+        QRect inner = adjustedRect.adjusted(inset, inset, -inset, -inset);
+        if (inner.height() < 2) {
+            inner = adjustedRect;
+        }
+        QRect filled(inner.left(), inner.top(), qMax(isSlim ? 3 : 4, qRound(inner.width() * frac)), inner.height());
+        filled.setRight(qMin(filled.right(), inner.right()));
         filled = visualRect(pb->direction, inner, filled); // RTL aware
         const QRectF r(filled);
-        const QPainterPath path = roundedRectPath(r, scaledRadius(radius, 1.0));
+        const qreal fillR = qMin(scaledRadius(radius, 1.0), r.height() * 0.5);
+        const QPainterPath path = roundedRectPath(r, fillR);
         const QColor fill = pal.color(QPalette::Highlight);
 
         painter->save();
@@ -1327,6 +1383,7 @@ void KuteStyle::drawControl(ControlElement element,
         painter->fillPath(path, m_texture.makeGradientBrush(r, fill));
         m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, 1.0, widget, &pal);
         paintSpecularSheen(painter, r, path, false);
+        m_texture.paintWinterFrostOverlay(painter, r, path, fill.lightnessF() < 0.5, true, true, false, true);
         painter->restore();
         return;
     }
@@ -1373,6 +1430,7 @@ void KuteStyle::drawControl(ControlElement element,
         painter->save();
         painter->fillRect(r, m_texture.makeGradientBrush(r, bg, isSunken, 0.45));
         m_texture.paintSurfaceTexture(painter, r, SurfaceToolbars, bg, QPainterPath(), 0.85, widget, &pal);
+        m_texture.paintWinterFrostOverlay(painter, r, QPainterPath(), pal.color(QPalette::Window).lightnessF() < 0.5, false, true, false, true);
         painter->setPen(QPen(borderColor(pal, 0.0, isHovered ? 0.45 : 0.0, true), penW));
         painter->drawLine(r.bottomLeft(), r.bottomRight());
         if (element == CE_HeaderSection) {
@@ -1478,18 +1536,28 @@ void KuteStyle::drawControl(ControlElement element,
         if (selected) {
             const QRectF r = QRectF(mi->rect).adjusted(3.0, 1.0, -3.0, -1.0);
             const qreal itemR = qMin(scaledRadius(radius, 2.0), qMin(r.width(), r.height()) * 0.5);
-            const QColor hl = pal.color(QPalette::Highlight);
+            const qreal selAlpha = m_texture.settings().selectionOpacity;
+            QColor hl = pal.color(QPalette::Highlight);
+            hl.setAlphaF(selAlpha);
+            const QPainterPath path = roundedRectPath(r, itemR);
             painter->save();
             painter->setRenderHint(QPainter::Antialiasing, itemR > 0.0);
             if (m_texture.isSurfaceTextured(SurfaceMenus)) {
-                const QPainterPath path = roundedRectPath(r, itemR);
                 painter->fillPath(path, hl);
                 m_texture.paintSurfaceTexture(painter, r, SurfaceMenus, hl, path, 0.85, widget, &pal);
             } else {
                 painter->setPen(Qt::NoPen);
                 painter->setBrush(hl);
-                painter->drawRoundedRect(r, itemR, itemR);
+                painter->drawPath(path);
             }
+            if (selAlpha < 0.99) {
+                QColor edge = pal.color(QPalette::Highlight);
+                edge.setAlphaF(qMin(1.0, selAlpha + 0.16) * 0.82);
+                painter->setBrush(Qt::NoBrush);
+                painter->setPen(QPen(edge, penW));
+                painter->drawPath(path);
+            }
+            m_texture.paintWinterFrostOverlay(painter, r, path, hl.lightnessF() < 0.5, true, true, false, true);
             painter->restore();
         }
 
@@ -1919,6 +1987,7 @@ void KuteStyle::drawComplexControl(ComplexControl control,
                 paintTopInnerHighlight(painter, r, path, isDark);
             }
         }
+        m_texture.paintWinterFrostOverlay(painter, r, path, isDark, true, true, false, true);
         painter->setPen(QPen(borderColor(pal, focusAmt, hoverAmt, enabled), focusAmt > 0.2 ? penW * 1.4 : penW));
         painter->drawPath(path);
 
@@ -1954,6 +2023,7 @@ void KuteStyle::drawComplexControl(ComplexControl control,
         m_texture.paintSurfaceTexture(painter, QRectF(stepBand), SurfaceControls, pal.color(QPalette::Button), path, 1.0, widget, &pal);
         painter->setClipping(false);
 
+        m_texture.paintWinterFrostOverlay(painter, r, path, isDark, true, true, false, true);
         painter->setPen(QPen(borderColor(pal, focusAmt, hoverAmt, enabled), focusAmt > 0.2 ? penW * 1.4 : penW));
         painter->drawPath(path);
 
@@ -2126,6 +2196,8 @@ int KuteStyle::pixelMetric(PixelMetric metric, const QStyleOption *option, const
         return 2;
     case PM_TitleBarHeight:
         return compact ? 28 : (comfy ? 36 : 32);
+    case PM_ProgressBarChunkWidth:
+        return 4;
     case PM_SplitterWidth:
         return compact ? 6 : 8;
     default:
@@ -2279,6 +2351,14 @@ QSize KuteStyle::sizeFromContents(ContentsType type,
     } else if (type == CT_ItemViewItem) {
         const int minItemH = compact ? 26 : (comfy ? 40 : 36);
         sz.setHeight(qMax(sz.height(), minItemH));
+    } else if (type == CT_ProgressBar) {
+        if (const auto *pb = qstyleoption_cast<const QStyleOptionProgressBar *>(option)) {
+            if (pb->state & State_Horizontal) {
+                const int minBarH = pb->textVisible ? (compact ? 18 : (comfy ? 24 : 20))
+                                                    : (compact ? 8 : (comfy ? 12 : 10));
+                sz.setHeight(qMax(sz.height(), minBarH));
+            }
+        }
     }
     return sz;
 }
@@ -2311,6 +2391,23 @@ QRect KuteStyle::subElementRect(SubElement element,
         const int pad = compact ? 4 : (comfy ? 8 : 6);
         if (r.width() > pad * 2 + 8 && r.height() > pad * 2 + 8) {
             r.adjust(pad, pad, -pad, -pad);
+        }
+        return r;
+    }
+    case SE_ProgressBarGroove:
+    case SE_ProgressBarContents: {
+        if (const auto *pb = qstyleoption_cast<const QStyleOptionProgressBar *>(option)) {
+            if ((pb->state & State_Horizontal) && pb->textVisible && !pb->text.isEmpty() && pb->rect.height() >= 14) {
+                const int gap = compact ? 4 : 8;
+                const QRect labelR = QProxyStyle::subElementRect(SE_ProgressBarLabel, option, widget);
+                if (labelR.isValid() && !labelR.intersects(r) && r.width() > gap * 3) {
+                    if (pb->direction == Qt::RightToLeft) {
+                        r.adjust(gap, 0, 0, 0);
+                    } else {
+                        r.adjust(0, 0, -gap, 0);
+                    }
+                }
+            }
         }
         return r;
     }

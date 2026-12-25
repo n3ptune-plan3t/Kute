@@ -80,6 +80,7 @@ private:
     QDoubleSpinBox *m_borderContrastSpin = nullptr;
     QDoubleSpinBox *m_sheenSpin = nullptr;
     QDoubleSpinBox *m_surfaceTintSpin = nullptr;
+    QDoubleSpinBox *m_selectionOpacitySpin = nullptr;
     QCheckBox *m_wellShadowsCheck = nullptr;
     QCheckBox *m_pointerGlowCheck = nullptr;
     QComboBox *m_gradientModeCombo = nullptr;

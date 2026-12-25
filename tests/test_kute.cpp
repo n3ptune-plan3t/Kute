@@ -1244,6 +1244,215 @@ private slots:
             QVERIFY(matShot.save(matOut));
         }
     }
+
+    void testV022SeasonalCoverageSelectionOpacityAndProgressBarSpacing()
+    {
+        // 1. Verify selectionOpacity round-trips cleanly through ThemeConfig
+        ThemeSettings s;
+        QCOMPARE(s.texture.selectionOpacity, 0.80);
+        s.texture.selectionOpacity = 0.55;
+        s.texture.seasonalEffect = SeasonalEffect::WinterFrost;
+        s.texture.seasonalIntensity = 0.90;
+        s.texture.seasonalSnowCap = true;
+        s.texture.seasonalCornerFrost = true;
+        QVERIFY(Config::save(s));
+
+        const ThemeSettings reloaded = Config::load();
+        QVERIFY(qAbs(reloaded.texture.selectionOpacity - 0.55) < 0.001);
+
+        // 2. Load KuteDark palette
+        KdeDecorationColors deco;
+        const auto palOpt = KdeColorScheme::loadPalette(
+            QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors"), &deco);
+        QVERIFY(palOpt.has_value());
+        const QPalette darkPal = *palOpt;
+
+        // 3. Verify translucent selection actually blends differently than opaque selection
+        KuteStyle styleOpaque;
+        TextureSettings tsOpaque = s.texture;
+        tsOpaque.selectionOpacity = 1.0;
+        tsOpaque.seasonalEffect = SeasonalEffect::None;
+        styleOpaque.setTextureSettings(tsOpaque);
+
+        KuteStyle styleTrans;
+        TextureSettings tsTrans = s.texture;
+        tsTrans.selectionOpacity = 0.45;
+        tsTrans.seasonalEffect = SeasonalEffect::None;
+        styleTrans.setTextureSettings(tsTrans);
+
+        QImage imgOpaque(180, 40, QImage::Format_ARGB32_Premultiplied);
+        QImage imgTrans(180, 40, QImage::Format_ARGB32_Premultiplied);
+        imgOpaque.fill(darkPal.color(QPalette::Base));
+        imgTrans.fill(darkPal.color(QPalette::Base));
+
+        QStyleOptionViewItem vopt;
+        vopt.rect = QRect(4, 4, 172, 32);
+        vopt.state = QStyle::State_Enabled | QStyle::State_Selected | QStyle::State_Active;
+        vopt.palette = darkPal;
+
+        {
+            QPainter p1(&imgOpaque);
+            styleOpaque.drawPrimitive(QStyle::PE_PanelItemViewItem, &vopt, &p1, nullptr);
+            QPainter p2(&imgTrans);
+            styleTrans.drawPrimitive(QStyle::PE_PanelItemViewItem, &vopt, &p2, nullptr);
+        }
+        const QColor cOp = imgOpaque.pixelColor(90, 20);
+        const QColor cTr = imgTrans.pixelColor(90, 20);
+        QVERIFY(cOp != cTr);
+
+        // 4. Verify micro-frost renders cleanly across controls & thin Dolphin-style progress bar gets top breathing room
+        KuteStyle styleFrost;
+        TextureSettings tsFrost = s.texture;
+        tsFrost.selectionOpacity = 0.72;
+        tsFrost.seasonalEffect = SeasonalEffect::WinterFrost;
+        tsFrost.seasonalIntensity = 0.95;
+        tsFrost.seasonalSnowCap = true;
+        tsFrost.seasonalCornerFrost = true;
+        styleFrost.setTextureSettings(tsFrost);
+
+        QStyleOptionProgressBar pbSlim;
+        pbSlim.rect = QRect(0, 0, 180, 8);
+        pbSlim.minimum = 0;
+        pbSlim.maximum = 100;
+        pbSlim.progress = 42;
+        pbSlim.state = QStyle::State_Enabled | QStyle::State_Horizontal;
+        pbSlim.palette = darkPal;
+
+        QImage pbImg(180, 8, QImage::Format_ARGB32_Premultiplied);
+        pbImg.fill(Qt::transparent);
+        {
+            QPainter pp(&pbImg);
+            styleFrost.drawControl(QStyle::CE_ProgressBarGroove, &pbSlim, &pp, nullptr);
+            styleFrost.drawControl(QStyle::CE_ProgressBarContents, &pbSlim, &pp, nullptr);
+        }
+        // Top 1 px row should remain transparent due to slim bar breathing room
+        QCOMPARE(pbImg.pixelColor(90, 0).alpha(), 0);
+        QVERIFY(pbImg.pixelColor(30, 5).alpha() > 0);
+
+        // 5. Verify CT_ProgressBar HIG height
+        QStyleOptionProgressBar pbStd = pbSlim;
+        pbStd.textVisible = true;
+        pbStd.text = QStringLiteral("42%");
+        const QSize stdSz = styleFrost.sizeFromContents(QStyle::CT_ProgressBar, &pbStd, QSize(120, 12), nullptr);
+        QVERIFY(stdSz.height() >= 20);
+
+        // 6. Render comprehensive 0.2.2 preview image
+        const QString outPath = qEnvironmentVariable("KUTE_PREVIEW_022_OUT");
+        if (!outPath.isEmpty()) {
+            QImage canvas(540, 320, QImage::Format_ARGB32_Premultiplied);
+            canvas.fill(darkPal.color(QPalette::Window));
+            QPainter p(&canvas);
+            p.setRenderHint(QPainter::Antialiasing, true);
+
+            TextureEngine tex;
+            tex.setSettings(tsFrost);
+            tex.paintWinterFrostOverlay(&p, QRectF(canvas.rect()), QPainterPath(), true, true, true, true, false);
+
+            // Checkboxes & Radio buttons
+            QStyleOptionButton chkOn;
+            chkOn.rect = QRect(24, 28, 20, 20);
+            chkOn.state = QStyle::State_Enabled | QStyle::State_On;
+            chkOn.palette = darkPal;
+            styleFrost.drawPrimitive(QStyle::PE_IndicatorCheckBox, &chkOn, &p, nullptr);
+
+            QStyleOptionButton chkOff = chkOn;
+            chkOff.rect = QRect(56, 28, 20, 20);
+            chkOff.state = QStyle::State_Enabled | QStyle::State_Off;
+            styleFrost.drawPrimitive(QStyle::PE_IndicatorCheckBox, &chkOff, &p, nullptr);
+
+            QStyleOptionButton radOn;
+            radOn.rect = QRect(96, 28, 20, 20);
+            radOn.state = QStyle::State_Enabled | QStyle::State_On;
+            radOn.palette = darkPal;
+            styleFrost.drawPrimitive(QStyle::PE_IndicatorRadioButton, &radOn, &p, nullptr);
+
+            QStyleOptionButton radOff = radOn;
+            radOff.rect = QRect(128, 28, 20, 20);
+            radOff.state = QStyle::State_Enabled | QStyle::State_Off;
+            styleFrost.drawPrimitive(QStyle::PE_IndicatorRadioButton, &radOff, &p, nullptr);
+
+            p.setPen(darkPal.color(QPalette::WindowText));
+            p.drawText(QRect(24, 54, 170, 18), Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("Checks / Radios Frost"));
+
+            // ComboBox & SpinBox
+            QStyleOptionComboBox cb;
+            cb.rect = QRect(24, 88, 180, 36);
+            cb.state = QStyle::State_Enabled;
+            cb.palette = darkPal;
+            cb.currentText = QStringLiteral("Winter Frost");
+            styleFrost.drawComplexControl(QStyle::CC_ComboBox, &cb, &p, nullptr);
+            p.setPen(darkPal.color(QPalette::ButtonText));
+            p.drawText(QRect(38, 88, 130, 36), Qt::AlignLeft | Qt::AlignVCenter, cb.currentText);
+
+            QStyleOptionSpinBox sb;
+            sb.rect = QRect(24, 136, 180, 36);
+            sb.state = QStyle::State_Enabled;
+            sb.palette = darkPal;
+            styleFrost.drawComplexControl(QStyle::CC_SpinBox, &sb, &p, nullptr);
+            p.setPen(darkPal.color(QPalette::Text));
+            p.drawText(QRect(38, 136, 110, 36), Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("72% Opacity"));
+
+            // Dropdown menu panel with translucent selected item + frost
+            QStyleOptionMenuItem menuPanel;
+            menuPanel.rect = QRect(230, 24, 286, 132);
+            menuPanel.state = QStyle::State_Enabled;
+            menuPanel.palette = darkPal;
+            styleFrost.drawPrimitive(QStyle::PE_PanelMenu, &menuPanel, &p, nullptr);
+
+            const QStringList mItems = {QStringLiteral("Open in New Tab"), QStringLiteral("Move to Trash"), QStringLiteral("Properties")};
+            for (int i = 0; i < mItems.size(); ++i) {
+                QStyleOptionMenuItem mi;
+                mi.rect = QRect(236, 36 + i * 36, 274, 36);
+                mi.menuItemType = QStyleOptionMenuItem::Normal;
+                mi.text = mItems.at(i);
+                mi.palette = darkPal;
+                mi.state = QStyle::State_Enabled | (i == 0 ? QStyle::State_Selected : QStyle::State_None);
+                styleFrost.drawControl(QStyle::CE_MenuItem, &mi, &p, nullptr);
+            }
+
+            // Dolphin-style selected folder item (translucent selection)
+            QStyleOptionViewItem folderOpt;
+            folderOpt.rect = QRect(24, 198, 190, 40);
+            folderOpt.state = QStyle::State_Enabled | QStyle::State_Selected | QStyle::State_Active;
+            folderOpt.palette = darkPal;
+            styleFrost.drawPrimitive(QStyle::PE_PanelItemViewItem, &folderOpt, &p, nullptr);
+            p.setPen(darkPal.color(QPalette::HighlightedText));
+            p.drawText(folderOpt.rect.adjusted(14, 0, -14, 0), Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("Projects (72%)"));
+
+            // Dolphin Places panel capacity bar spacing simulation
+            QRect placesCard(230, 184, 286, 62);
+            p.setPen(QPen(darkPal.color(QPalette::Mid), 1.0));
+            p.setBrush(darkPal.color(QPalette::Base));
+            p.drawRoundedRect(placesCard, 6.0, 6.0);
+            p.setPen(darkPal.color(QPalette::Text));
+            p.drawText(QRect(246, 196, 248, 20), Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("58.9 GiB Internal Drive"));
+            QStyleOptionProgressBar placesBar;
+            placesBar.rect = QRect(246, 218, 254, 8);
+            placesBar.minimum = 0;
+            placesBar.maximum = 100;
+            placesBar.progress = 42;
+            placesBar.state = QStyle::State_Enabled | QStyle::State_Horizontal;
+            placesBar.palette = darkPal;
+            styleFrost.drawControl(QStyle::CE_ProgressBarGroove, &placesBar, &p, nullptr);
+            styleFrost.drawControl(QStyle::CE_ProgressBarContents, &placesBar, &p, nullptr);
+
+            // Standard labeled progress bar with Winter Frost
+            QStyleOptionProgressBar stdPb;
+            stdPb.rect = QRect(24, 268, 492, 24);
+            stdPb.minimum = 0;
+            stdPb.maximum = 100;
+            stdPb.progress = 68;
+            stdPb.text = QStringLiteral("68% — Frosted Progress Bar");
+            stdPb.textVisible = true;
+            stdPb.state = QStyle::State_Enabled | QStyle::State_Horizontal;
+            stdPb.palette = darkPal;
+            styleFrost.drawControl(QStyle::CE_ProgressBarGroove, &stdPb, &p, nullptr);
+            styleFrost.drawControl(QStyle::CE_ProgressBarContents, &stdPb, &p, nullptr);
+            styleFrost.drawControl(QStyle::CE_ProgressBarLabel, &stdPb, &p, nullptr);
+
+            QVERIFY(canvas.save(outPath));
+        }
+    }
 };
 
 QTEST_MAIN(TestKute)

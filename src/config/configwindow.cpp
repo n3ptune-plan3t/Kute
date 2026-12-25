@@ -325,6 +325,13 @@ QWidget *ConfigWindow::buildTextureTab()
     m_surfaceTintSpin->setDecimals(3);
     form->addRow(QStringLiteral("Base Surface Accent Tint:"), m_surfaceTintSpin);
 
+    m_selectionOpacitySpin = new QDoubleSpinBox(page);
+    m_selectionOpacitySpin->setRange(0.25, 1.00);
+    m_selectionOpacitySpin->setSingleStep(0.05);
+    m_selectionOpacitySpin->setDecimals(2);
+    m_selectionOpacitySpin->setToolTip(QStringLiteral("Opacity of selection highlights in item views (e.g. Dolphin folders), lists, and menus."));
+    form->addRow(QStringLiteral("Selection Opacity:"), m_selectionOpacitySpin);
+
     auto *matRow = new QHBoxLayout();
     m_wellShadowsCheck = new QCheckBox(QStringLiteral("Sunken Well Inner Shadows"), page);
     m_pointerGlowCheck = new QCheckBox(QStringLiteral("Pointer-Lit Hover Highlight"), page);
@@ -435,6 +442,7 @@ QWidget *ConfigWindow::buildTextureTab()
     connect(m_borderContrastSpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &ConfigWindow::updateLivePreview);
     connect(m_sheenSpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &ConfigWindow::updateLivePreview);
     connect(m_surfaceTintSpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &ConfigWindow::updateLivePreview);
+    connect(m_selectionOpacitySpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &ConfigWindow::updateLivePreview);
     connect(m_wellShadowsCheck, &QCheckBox::toggled, this, &ConfigWindow::updateLivePreview);
     connect(m_pointerGlowCheck, &QCheckBox::toggled, this, &ConfigWindow::updateLivePreview);
     connect(m_surfWindowCheck, &QCheckBox::toggled, this, &ConfigWindow::updateLivePreview);
@@ -992,6 +1000,7 @@ void ConfigWindow::loadIntoUi()
     m_borderContrastSpin->setValue(m_settings.texture.borderContrast);
     m_sheenSpin->setValue(m_settings.texture.sheenStrength);
     m_surfaceTintSpin->setValue(m_settings.texture.surfaceTintStrength);
+    m_selectionOpacitySpin->setValue(m_settings.texture.selectionOpacity);
     m_wellShadowsCheck->setChecked(m_settings.texture.wellInnerShadows);
     m_pointerGlowCheck->setChecked(m_settings.texture.pointerGlow);
     const int gradIdx = m_gradientModeCombo->findData(int(m_settings.texture.gradientMode));
@@ -1090,6 +1099,7 @@ ThemeSettings ConfigWindow::collectFromUi() const
     s.texture.borderContrast = m_borderContrastSpin->value();
     s.texture.sheenStrength = m_sheenSpin->value();
     s.texture.surfaceTintStrength = m_surfaceTintSpin->value();
+    s.texture.selectionOpacity = m_selectionOpacitySpin->value();
     s.texture.wellInnerShadows = m_wellShadowsCheck->isChecked();
     s.texture.pointerGlow = m_pointerGlowCheck->isChecked();
     s.texture.gradientMode = static_cast<GradientFillMode>(m_gradientModeCombo->currentData().toInt());

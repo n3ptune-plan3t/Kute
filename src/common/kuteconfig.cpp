@@ -337,6 +337,7 @@ ThemeSettings Config::load()
     s.texture.blurBehindWindows = ini.value(QStringLiteral("blur_behind_windows"), s.texture.blurBehindWindows).toBool();
     s.texture.menuOpacity = qBound(0.45, ini.value(QStringLiteral("menu_opacity"), s.texture.menuOpacity).toDouble(), 1.0);
     s.texture.windowOpacity = qBound(0.60, ini.value(QStringLiteral("window_opacity"), s.texture.windowOpacity).toDouble(), 1.0);
+    s.texture.selectionOpacity = qBound(0.25, ini.value(QStringLiteral("selection_opacity"), s.texture.selectionOpacity).toDouble(), 1.0);
     s.texture.enableAnimations = ini.value(QStringLiteral("enable_animations"), s.texture.enableAnimations).toBool();
     s.texture.animationDurationMs = qBound(0, ini.value(QStringLiteral("animation_duration_ms"), s.texture.animationDurationMs).toInt(), 400);
     ini.endGroup();
@@ -506,6 +507,7 @@ bool Config::save(const ThemeSettings &s)
     ini.setValue(QStringLiteral("blur_behind_windows"), s.texture.blurBehindWindows);
     ini.setValue(QStringLiteral("menu_opacity"), s.texture.menuOpacity);
     ini.setValue(QStringLiteral("window_opacity"), s.texture.windowOpacity);
+    ini.setValue(QStringLiteral("selection_opacity"), s.texture.selectionOpacity);
     ini.setValue(QStringLiteral("enable_animations"), s.texture.enableAnimations);
     ini.setValue(QStringLiteral("animation_duration_ms"), s.texture.animationDurationMs);
     ini.endGroup();

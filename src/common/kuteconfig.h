@@ -130,6 +130,7 @@ struct TextureSettings {
     bool blurBehindWindows = false;
     qreal menuOpacity = 1.0;
     qreal windowOpacity = 1.0;
+    qreal selectionOpacity = 0.80; // 0.25..1.00 translucent item/row/menu selection fill
 
     // Micro-animations (automatically disabled if reducedMotion or AnimationDurationFactor == 0)
     bool enableAnimations = true;

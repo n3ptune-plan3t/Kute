@@ -353,7 +353,7 @@ void TextureEngine::paintWinterFrostOverlay(QPainter *painter,
     if (!painter || m_highContrast || m_settings.seasonalEffect != SeasonalEffect::WinterFrost) {
         return;
     }
-    if (rect.width() < 28.0 || rect.height() < 16.0) {
+    if (rect.width() < 12.0 || rect.height() < 6.0) {
         return;
     }
 
@@ -362,6 +362,50 @@ void TextureEngine::paintWinterFrostOverlay(QPainter *painter,
     const int iBucket = qBound(2, qRound(m_settings.seasonalIntensity * 10.0), 12);
     const qreal intensity = qreal(iBucket) / 10.0;
     const qreal dpr = painter->device() ? painter->device()->devicePixelRatioF() : 1.0;
+
+    // Compact micro-frost path for small controls (checkboxes, radio buttons, slim progress bars)
+    if (rect.width() < 28.0 || rect.height() < 16.0) {
+        if (!wantCorners && !wantSnow) {
+            return;
+        }
+        painter->save();
+        if (!clipPath.isEmpty()) {
+            painter->setClipPath(clipPath, Qt::IntersectClip);
+        } else {
+            painter->setClipRect(rect, Qt::IntersectClip);
+        }
+        painter->setRenderHint(QPainter::Antialiasing, true);
+        const qreal microScale = subtleContent ? 0.55 : 0.85;
+        if (wantCorners) {
+            const qreal rGlow = qMin(rect.width(), rect.height()) * 0.72;
+            const QColor ice = darkSurface
+                                   ? QColor(218, 236, 255, qBound(12, qRound(88 * intensity * microScale), 130))
+                                   : QColor(126, 178, 230, qBound(12, qRound(76 * intensity * microScale), 115));
+            const QPointF corners[2] = {rect.topLeft(), rect.topRight()};
+            for (const QPointF &pt : corners) {
+                QRadialGradient g(pt, rGlow);
+                g.setColorAt(0.0, ice);
+                g.setColorAt(1.0, QColor(ice.red(), ice.green(), ice.blue(), 0));
+                painter->setPen(Qt::NoPen);
+                painter->setBrush(g);
+                painter->drawRect(rect);
+            }
+        }
+        if (wantSnow) {
+            const qreal capH = qBound(1.2, rect.height() * 0.16, 2.6);
+            QLinearGradient snowGrad(rect.left(), rect.top(), rect.left(), rect.top() + capH);
+            const QColor topCol = darkSurface
+                                      ? QColor(244, 249, 255, qBound(24, qRound(155 * intensity * microScale), 210))
+                                      : QColor(255, 255, 255, qBound(36, qRound(195 * intensity * microScale), 235));
+            snowGrad.setColorAt(0.0, topCol);
+            snowGrad.setColorAt(1.0, QColor(topCol.red(), topCol.green(), topCol.blue(), 0));
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(snowGrad);
+            painter->drawRect(QRectF(rect.left(), rect.top(), rect.width(), capH));
+        }
+        painter->restore();
+        return;
+    }
 
     // 1. Subtle deterministic snow flecks across large window backgrounds (zero idle timer overhead)
     if (drawSnowFlecks) {
