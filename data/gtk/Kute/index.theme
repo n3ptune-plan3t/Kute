@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=X-GNOME-Metatheme
+Name=Kute
+Comment=Kute Laptop HIG GTK 3/4 theme (derived from adw-gtk3 color architecture)
+Encoding=UTF-8
+
+[X-GNOME-Metatheme]
+GtkTheme=Kute
+IconTheme=Papirus-Dark
+CursorTheme=default
+ButtonLayout=:minimize,maximize,close

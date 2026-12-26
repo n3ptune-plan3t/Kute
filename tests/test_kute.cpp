@@ -1,5 +1,6 @@
 #include "kdecolorscheme.h"
 #include "kuteanimator.h"
+#include "gtksettings.h"
 #include "kuteconfig.h"
 #include "kutestyle.h"
 #include "textureengine.h"
@@ -1551,6 +1552,173 @@ private slots:
 
             paintSide(0, darkPal, QStringLiteral("KuteDark (80% Opacity)"));
             paintSide(260, lightPal, QStringLiteral("KuteLight (80% Opacity)"));
+            QVERIFY(canvas.save(outPath));
+        }
+    }
+
+    void testV030GtkThemeAndSettingsSync()
+    {
+        // 1. Verify bundled Kute GTK 3/4 theme files exist
+        QVERIFY(QFileInfo::exists(QStringLiteral(KUTE_SOURCE_DIR "/data/gtk/Kute/index.theme")));
+        QVERIFY(QFileInfo::exists(QStringLiteral(KUTE_SOURCE_DIR "/data/gtk/Kute/gtk-3.0/gtk.css")));
+        QVERIFY(QFileInfo::exists(QStringLiteral(KUTE_SOURCE_DIR "/data/gtk/Kute/gtk-3.0/gtk-dark.css")));
+        QVERIFY(QFileInfo::exists(QStringLiteral(KUTE_SOURCE_DIR "/data/gtk/Kute/gtk-4.0/gtk.css")));
+        QVERIFY(QFileInfo::exists(QStringLiteral(KUTE_SOURCE_DIR "/data/gtk/Kute/gtk-4.0/gtk-dark.css")));
+        QVERIFY(QFileInfo::exists(QStringLiteral(KUTE_SOURCE_DIR "/data/gtk/LICENSE-adw-gtk3")));
+
+        // 2. Verify GtkSettings round-trips through Config
+        ThemeSettings s;
+        s.gtk.syncWithKute = true;
+        s.gtk.gtkTheme = QStringLiteral("Kute");
+        s.gtk.iconTheme = QStringLiteral("Papirus-Dark");
+        s.gtk.cursorTheme = QStringLiteral("default");
+        s.gtk.cursorSize = 28;
+        s.gtk.fontName = QStringLiteral("Sans 10");
+        s.gtk.preferDark = true;
+        s.gtk.fontHinting = QStringLiteral("slight");
+        s.gtk.fontAntialiasing = QStringLiteral("grayscale");
+        s.gtk.fontRgbaOrder = QStringLiteral("rgb");
+        s.gtk.textScalingFactor = 1.15;
+        QVERIFY(Config::save(s));
+
+        const ThemeSettings loaded = Config::load();
+        QCOMPARE(loaded.gtk.gtkTheme, QStringLiteral("Kute"));
+        QCOMPARE(loaded.gtk.cursorSize, 28);
+        QVERIFY(qAbs(loaded.gtk.textScalingFactor - 1.15) < 0.001);
+
+        // 3. Verify GTK 2/3/4, xsettingsd, and kute-colors.css writers
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString ini3 = dir.filePath(QStringLiteral("gtk-3.0/settings.ini"));
+        const QString ini4 = dir.filePath(QStringLiteral("gtk-4.0/settings.ini"));
+        const QString rc2 = dir.filePath(QStringLiteral(".gtkrc-2.0"));
+        const QString xset = dir.filePath(QStringLiteral("xsettingsd/xsettingsd.conf"));
+        const QString cssColors = dir.filePath(QStringLiteral("gtk-3.0/kute-colors.css"));
+        const QString gtkCss = dir.filePath(QStringLiteral("gtk-3.0/gtk.css"));
+
+        QVERIFY(GtkSettingsManager::writeGtk3SettingsIni(s.gtk, ini3));
+        QVERIFY(GtkSettingsManager::writeGtk4SettingsIni(s.gtk, ini4));
+        QVERIFY(GtkSettingsManager::writeGtk2Rc(s.gtk, rc2));
+        QVERIFY(GtkSettingsManager::writeXsettingsdConf(s.gtk, xset));
+
+        KdeDecorationColors deco;
+        const auto darkOpt = KdeColorScheme::loadPalette(
+            QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors"), &deco);
+        const auto lightOpt = KdeColorScheme::loadPalette(
+            QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteLight.colors"), &deco);
+        QVERIFY(darkOpt.has_value());
+        QVERIFY(lightOpt.has_value());
+        QVERIFY(GtkSettingsManager::writeKuteGtkColorsCss(*darkOpt, true, 8.0, 0.80, cssColors));
+
+        QVERIFY(GtkSettingsManager::ensureGtkCssImport(gtkCss, QStringLiteral("kute-colors.css")));
+        QVERIFY(GtkSettingsManager::ensureGtkCssImport(gtkCss, QStringLiteral("kute-colors.css"))); // idempotent
+
+        QFile fIni(ini3);
+        QVERIFY(fIni.open(QIODevice::ReadOnly | QIODevice::Text));
+        const QString ini3Text = QString::fromUtf8(fIni.readAll());
+        QVERIFY(ini3Text.contains(QStringLiteral("gtk-theme-name=Kute")));
+        QVERIFY(ini3Text.contains(QStringLiteral("gtk-application-prefer-dark-theme=1")));
+
+        QFile fCss(gtkCss);
+        QVERIFY(fCss.open(QIODevice::ReadOnly | QIODevice::Text));
+        const QString gtkCssText = QString::fromUtf8(fCss.readAll());
+        QCOMPARE(gtkCssText.count(QStringLiteral("kute-colors.css")), 1);
+
+        // 4. Verify GTK color CSS contains active accent hex
+        QFile fCol(cssColors);
+        QVERIFY(fCol.open(QIODevice::ReadOnly | QIODevice::Text));
+        const QString colText = QString::fromUtf8(fCol.readAll());
+        QVERIFY(colText.contains(darkOpt->color(QPalette::Highlight).name()));
+
+        // 5. Render CSD mockup preview matching KuteWaylandDecoration 0.3.0 design
+        const QString outPath = qEnvironmentVariable("KUTE_PREVIEW_030_OUT");
+        if (!outPath.isEmpty()) {
+            QImage canvas(540, 224, QImage::Format_ARGB32_Premultiplied);
+            canvas.fill(QColor(24, 28, 34));
+            QPainter p(&canvas);
+            p.setRenderHint(QPainter::Antialiasing, true);
+
+            const auto paintBar = [&](int y, const QPalette &pal, const QString &title, bool active, bool maxState, int hovIdx) {
+                const QRectF barRect(16, y, 508, 36);
+                const QColor baseBg = pal.color(active ? QPalette::Active : QPalette::Inactive, QPalette::Window);
+                const bool isDark = baseBg.lightnessF() < 0.5;
+                const QColor acc = pal.color(QPalette::Active, QPalette::Highlight);
+                const QColor fg = pal.color(active ? QPalette::Active : QPalette::Inactive, QPalette::WindowText);
+                const qreal r = maxState ? 0.0 : 8.0;
+                QPainterPath bp;
+                if (r > 0.0) {
+                    bp.addRoundedRect(barRect, r, r);
+                } else {
+                    bp.addRect(barRect);
+                }
+                const QColor tBg = active ? (isDark ? baseBg.lighter(114) : QColor(249, 250, 251))
+                                          : (isDark ? baseBg.darker(106) : QColor(234, 236, 239));
+                p.fillPath(bp, tBg);
+                QColor bCol = active ? acc : fg;
+                bCol.setAlphaF(active ? 0.30 : 0.14);
+                p.setPen(QPen(bCol, 1.0));
+                p.drawPath(bp);
+                if (active) {
+                    p.setPen(QPen(QColor(255, 255, 255, isDark ? 26 : 120), 1.0));
+                    p.drawLine(QPointF(barRect.left() + r, barRect.top() + 1.0),
+                               QPointF(barRect.right() - r, barRect.top() + 1.0));
+                }
+                QColor tCol = fg;
+                if (!active) tCol.setAlphaF(0.66);
+                p.setPen(tCol);
+                QFont f = p.font();
+                f.setWeight(QFont::DemiBold);
+                p.setFont(f);
+                p.drawText(barRect.adjusted(14, 0, -110, 0), Qt::AlignVCenter | Qt::AlignLeft, title);
+
+                const QColor danger = isDark ? QColor(242, 125, 114) : QColor(180, 35, 24);
+                for (int i = 0; i < 3; ++i) {
+                    const QRectF br(barRect.right() - 10 - (3 - i) * 26 - (2 - i) * 6, barRect.top() + 5, 26, 26);
+                    const bool isClose = (i == 2);
+                    const bool hov = (i == hovIdx);
+                    if (hov) {
+                        QColor hb = isClose ? danger : acc;
+                        hb.setAlphaF(isClose ? 0.86 : 0.22);
+                        p.setPen(QPen(isClose ? danger : acc, 1.0));
+                        p.setBrush(hb);
+                        p.drawRoundedRect(br.adjusted(0.5, 0.5, -0.5, -0.5), 7.0, 7.0);
+                    }
+                    QColor gc = (isClose && hov) ? (isDark ? QColor(14, 23, 36) : Qt::white) : fg;
+                    if (!active && !hov) gc.setAlphaF(0.62);
+                    p.setPen(QPen(gc, 1.65, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                    p.setBrush(Qt::NoBrush);
+                    const QPointF c = br.center();
+                    if (i == 0) {
+                        p.drawLine(QPointF(c.x() - 4.8, c.y() + 2.6), QPointF(c.x() + 4.8, c.y() + 2.6));
+                    } else if (i == 1) {
+                        if (maxState) {
+                            const QRectF front(c.x() - 4.4, c.y() - 2.6, 7.2, 7.2);
+                            p.drawRoundedRect(front, 1.5, 1.5);
+                            QPainterPath rear;
+                            rear.moveTo(c.x() - 1.8, c.y() - 4.4);
+                            rear.lineTo(c.x() + 3.6, c.y() - 4.4);
+                            rear.quadTo(c.x() + 4.6, c.y() - 4.4, c.x() + 4.6, c.y() - 3.4);
+                            rear.lineTo(c.x() + 4.6, c.y() + 1.8);
+                            p.drawPath(rear);
+                        } else {
+                            const QRectF fr(c.x() - 4.4, c.y() - 4.4, 8.8, 8.8);
+                            p.drawRoundedRect(fr, 1.8, 1.8);
+                            p.setPen(QPen(gc, 2.2, Qt::SolidLine, Qt::RoundCap));
+                            p.drawLine(QPointF(fr.left() + 2.2, fr.top() + 0.8), QPointF(fr.right() - 2.2, fr.top() + 0.8));
+                        }
+                    } else {
+                        const qreal d = 4.0;
+                        p.drawLine(QPointF(c.x() - d, c.y() - d), QPointF(c.x() + d, c.y() + d));
+                        p.drawLine(QPointF(c.x() + d, c.y() - d), QPointF(c.x() - d, c.y() + d));
+                    }
+                }
+            };
+
+            paintBar(16, *darkOpt, QStringLiteral("Kute Dark CSD — Active (Close Hover)"), true, false, 2);
+            paintBar(68, *darkOpt, QStringLiteral("Kute Dark CSD — Maximized (Restore)"), true, true, 1);
+            paintBar(120, *lightOpt, QStringLiteral("Kute Light CSD — Active (Max Hover)"), true, false, 1);
+            paintBar(172, *lightOpt, QStringLiteral("Kute Light CSD — Inactive"), false, false, -1);
+
             QVERIFY(canvas.save(outPath));
         }
     }

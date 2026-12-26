@@ -1,5 +1,7 @@
 #pragma once
 
+#include "gtksettings.h"
+
 #include <QColor>
 #include <QFont>
 #include <QMap>
@@ -210,6 +212,7 @@ struct ThemeSettings {
 
     // Kute texture, blur & animation parameters
     TextureSettings texture;
+    GtkSettings gtk;
 };
 
 class KUTE_EXPORT StyleInstance {

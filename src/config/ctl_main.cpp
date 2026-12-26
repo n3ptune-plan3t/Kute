@@ -1,3 +1,4 @@
+#include "gtksettings.h"
 #include "kdecolorscheme.h"
 #include "kuteconfig.h"
 
@@ -29,7 +30,8 @@ static void printUsage(QTextStream &out)
         << "  kute-ctl set-blur <menus|windows> <on|off> [opacity]\n"
         << "  kute-ctl generate-scheme --name <Name> --bg <#RRGGBB> --fg <#RRGGBB> --accent <#RRGGBB> [--view <#RRGGBB>] [--button <#RRGGBB>] [--out <file.colors>] [--apply]\n"
         << "  kute-ctl generate-scheme --from-json <palette.json> [--name <Name>] [--out <file.colors>] [--apply]\n"
-        << "  kute-ctl sync-kde\n";
+        << "  kute-ctl sync-kde\n"
+        << "  kute-ctl sync-gtk\n";
 }
 
 static QString findSchemeByFileName(const QString &fileName)
@@ -538,6 +540,28 @@ int main(int argc, char *argv[])
             out << "Applied generated scheme: " << spec.name << "\n";
         }
         return 0;
+    }
+
+    if (cmd == QStringLiteral("sync-gtk")) {
+        ThemeSettings s = Config::load();
+        QPalette pal;
+        if (!s.colorSchemePath.isEmpty()) {
+            if (const auto loaded = KdeColorScheme::loadPalette(s.colorSchemePath)) {
+                pal = *loaded;
+            }
+        }
+        const bool isDark = pal.color(QPalette::Window).lightnessF() < 0.5;
+        GtkSettings gtk = s.gtk;
+        if (gtk.iconTheme.isEmpty()) {
+            gtk.iconTheme = s.iconTheme;
+        }
+        if (gtk.syncWithKute) {
+            gtk.preferDark = isDark;
+            gtk.fontName = GtkSettingsManager::fontToGtkName(s.generalFont);
+        }
+        const bool ok = GtkSettingsManager::applyAll(gtk, pal, isDark, s.texture.cornerRadius, s.texture.selectionOpacity, true);
+        out << (ok ? "Synced GTK 2/3/4 settings & kute-colors.css\n" : "Failed to sync GTK settings\n");
+        return ok ? 0 : 1;
     }
 
     if (cmd == QStringLiteral("sync-kde")) {

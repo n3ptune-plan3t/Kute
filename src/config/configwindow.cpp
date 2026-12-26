@@ -1,4 +1,5 @@
 #include "configwindow.h"
+#include "gtksettings.h"
 #include "kdecolorscheme.h"
 #include "kutestyle.h"
 
@@ -106,6 +107,7 @@ ConfigWindow::ConfigWindow(QWidget *parent)
     tabs->addTab(buildTextureTab(), QStringLiteral("Texture && Blur"));
     tabs->addTab(buildFontsIconsTab(), QStringLiteral("Fonts && Icons"));
     tabs->addTab(buildInterfaceTab(), QStringLiteral("Interface && Motion"));
+    tabs->addTab(buildGtkTab(), QStringLiteral("GTK Theme && Sync"));
 
     splitter->addWidget(tabs);
     splitter->addWidget(buildPreviewPanel());
@@ -562,6 +564,117 @@ QWidget *ConfigWindow::buildFontsIconsTab()
 
     scroll->setWidget(page);
     return scroll;
+}
+
+QWidget *ConfigWindow::buildGtkTab()
+{
+    auto *page = new QWidget(this);
+    auto *lay = new QVBoxLayout(page);
+    lay->setContentsMargins(16, 16, 16, 16);
+    lay->setSpacing(12);
+
+    auto *intro = new QLabel(
+        QStringLiteral("Manage GTK 2 / GTK 3 / GTK 4 settings, gsettings, xsettingsd, and dynamic "
+                       "Kute color overrides natively without installing nwg-look."),
+        page);
+    intro->setWordWrap(true);
+    lay->addWidget(intro);
+
+    auto *form = new QFormLayout();
+    form->setHorizontalSpacing(12);
+    form->setVerticalSpacing(10);
+
+    m_gtkSyncCheck = new QCheckBox(QStringLiteral("Auto-sync GTK colors, dark mode & font with Kute"), page);
+    form->addRow(QString(), m_gtkSyncCheck);
+
+    m_gtkThemeCombo = new QComboBox(page);
+    m_gtkThemeCombo->setEditable(true);
+    m_gtkThemeCombo->addItems(GtkSettingsManager::discoverGtkThemes());
+    form->addRow(QStringLiteral("GTK Theme:"), m_gtkThemeCombo);
+
+    m_gtkIconThemeCombo = new QComboBox(page);
+    m_gtkIconThemeCombo->setEditable(true);
+    m_gtkIconThemeCombo->addItems(GtkSettingsManager::discoverIconThemes());
+    form->addRow(QStringLiteral("GTK Icon Theme:"), m_gtkIconThemeCombo);
+
+    m_gtkCursorThemeCombo = new QComboBox(page);
+    m_gtkCursorThemeCombo->setEditable(true);
+    m_gtkCursorThemeCombo->addItems(GtkSettingsManager::discoverCursorThemes());
+    form->addRow(QStringLiteral("GTK Cursor Theme:"), m_gtkCursorThemeCombo);
+
+    m_gtkCursorSizeSpin = new QSpinBox(page);
+    m_gtkCursorSizeSpin->setRange(12, 96);
+    m_gtkCursorSizeSpin->setSuffix(QStringLiteral(" px"));
+    form->addRow(QStringLiteral("GTK Cursor Size:"), m_gtkCursorSizeSpin);
+
+    m_gtkFontEdit = new QLineEdit(page);
+    m_gtkFontEdit->setPlaceholderText(QStringLiteral("e.g. Sans 10"));
+    form->addRow(QStringLiteral("GTK Font:"), m_gtkFontEdit);
+
+    m_gtkPreferDarkCheck = new QCheckBox(QStringLiteral("Prefer dark GTK theme (color-scheme: prefer-dark)"), page);
+    form->addRow(QString(), m_gtkPreferDarkCheck);
+
+    m_gtkHintingCombo = new QComboBox(page);
+    m_gtkHintingCombo->addItems({QStringLiteral("none"), QStringLiteral("slight"),
+                                 QStringLiteral("medium"), QStringLiteral("full")});
+    form->addRow(QStringLiteral("Font Hinting:"), m_gtkHintingCombo);
+
+    m_gtkAntialiasCombo = new QComboBox(page);
+    m_gtkAntialiasCombo->addItems({QStringLiteral("none"), QStringLiteral("grayscale"), QStringLiteral("rgba")});
+    form->addRow(QStringLiteral("Font Antialiasing:"), m_gtkAntialiasCombo);
+
+    m_gtkRgbaCombo = new QComboBox(page);
+    m_gtkRgbaCombo->addItems({QStringLiteral("rgb"), QStringLiteral("bgr"),
+                              QStringLiteral("vrgb"), QStringLiteral("vbgr")});
+    form->addRow(QStringLiteral("Subpixel RGBA Order:"), m_gtkRgbaCombo);
+
+    m_gtkTextScaleSpin = new QDoubleSpinBox(page);
+    m_gtkTextScaleSpin->setRange(0.50, 3.00);
+    m_gtkTextScaleSpin->setSingleStep(0.05);
+    m_gtkTextScaleSpin->setDecimals(2);
+    form->addRow(QStringLiteral("Text Scaling Factor:"), m_gtkTextScaleSpin);
+
+    m_gtkEventSoundsCheck = new QCheckBox(QStringLiteral("Enable GTK event sounds"), page);
+    form->addRow(QString(), m_gtkEventSoundsCheck);
+
+    lay->addLayout(form);
+
+    auto *applyRow = new QHBoxLayout();
+    auto *applyBtn = new QPushButton(QStringLiteral("Apply GTK Settings Now"), page);
+    connect(applyBtn, &QPushButton::clicked, this, &ConfigWindow::applyGtkNow);
+    applyRow->addWidget(applyBtn);
+    applyRow->addStretch();
+    lay->addLayout(applyRow);
+    lay->addStretch();
+    return page;
+}
+
+void ConfigWindow::applyGtkNow()
+{
+    ThemeSettings s = collectFromUi();
+    QPalette pal = palette();
+    if (!s.colorSchemePath.isEmpty()) {
+        if (const auto loaded = KdeColorScheme::loadPalette(s.colorSchemePath)) {
+            pal = *loaded;
+        }
+    }
+    const bool isDark = pal.color(QPalette::Window).lightnessF() < 0.5;
+    GtkSettings gtk = s.gtk;
+    if (gtk.iconTheme.isEmpty()) {
+        gtk.iconTheme = s.iconTheme;
+    }
+    if (gtk.syncWithKute) {
+        gtk.preferDark = isDark;
+        if (!s.generalFont.isEmpty()) {
+            gtk.fontName = GtkSettingsManager::fontToGtkName(s.generalFont);
+        }
+    }
+    const bool ok = GtkSettingsManager::applyAll(gtk, pal, isDark, s.texture.cornerRadius, s.texture.selectionOpacity, true);
+    if (statusBar()) {
+        statusBar()->showMessage(ok ? QStringLiteral("GTK 2/3/4 settings & kute-colors.css synced.")
+                                    : QStringLiteral("Failed to write one or more GTK settings files."),
+                                 4000);
+    }
 }
 
 QWidget *ConfigWindow::buildInterfaceTab()
@@ -1052,6 +1165,19 @@ void ConfigWindow::loadIntoUi()
     m_cursorThemeCombo->setCurrentText(m_settings.cursorTheme);
     m_cursorSizeSpin->setValue(m_settings.cursorSize);
 
+    m_gtkSyncCheck->setChecked(m_settings.gtk.syncWithKute);
+    m_gtkThemeCombo->setCurrentText(m_settings.gtk.gtkTheme);
+    m_gtkIconThemeCombo->setCurrentText(m_settings.gtk.iconTheme.isEmpty() ? m_settings.iconTheme : m_settings.gtk.iconTheme);
+    m_gtkCursorThemeCombo->setCurrentText(m_settings.gtk.cursorTheme);
+    m_gtkCursorSizeSpin->setValue(m_settings.gtk.cursorSize);
+    m_gtkFontEdit->setText(m_settings.gtk.fontName);
+    m_gtkPreferDarkCheck->setChecked(m_settings.gtk.preferDark);
+    m_gtkHintingCombo->setCurrentText(m_settings.gtk.fontHinting);
+    m_gtkAntialiasCombo->setCurrentText(m_settings.gtk.fontAntialiasing);
+    m_gtkRgbaCombo->setCurrentText(m_settings.gtk.fontRgbaOrder);
+    m_gtkTextScaleSpin->setValue(m_settings.gtk.textScalingFactor);
+    m_gtkEventSoundsCheck->setChecked(m_settings.gtk.enableEventSounds);
+
     m_densityCombo->setCurrentIndex(m_densityCombo->findData(int(m_settings.displayDensity)));
     m_tabBarStyleCombo->setCurrentIndex(m_tabBarStyleCombo->findData(int(m_settings.tabBarStyle)));
     m_wheelLinesSpin->setValue(m_settings.wheelScrollLines);
@@ -1142,6 +1268,19 @@ ThemeSettings ConfigWindow::collectFromUi() const
     s.cursorTheme = m_cursorThemeCombo->currentText().trimmed();
     s.cursorSize = m_cursorSizeSpin->value();
 
+    s.gtk.syncWithKute = m_gtkSyncCheck->isChecked();
+    s.gtk.gtkTheme = m_gtkThemeCombo->currentText().trimmed();
+    s.gtk.iconTheme = m_gtkIconThemeCombo->currentText().trimmed();
+    s.gtk.cursorTheme = m_gtkCursorThemeCombo->currentText().trimmed();
+    s.gtk.cursorSize = m_gtkCursorSizeSpin->value();
+    s.gtk.fontName = m_gtkFontEdit->text().trimmed();
+    s.gtk.preferDark = m_gtkPreferDarkCheck->isChecked();
+    s.gtk.fontHinting = m_gtkHintingCombo->currentText().trimmed();
+    s.gtk.fontAntialiasing = m_gtkAntialiasCombo->currentText().trimmed();
+    s.gtk.fontRgbaOrder = m_gtkRgbaCombo->currentText().trimmed();
+    s.gtk.textScalingFactor = m_gtkTextScaleSpin->value();
+    s.gtk.enableEventSounds = m_gtkEventSoundsCheck->isChecked();
+
     s.displayDensity = static_cast<DisplayDensity>(m_densityCombo->currentData().toInt());
     s.tabBarStyle = static_cast<TabBarStyle>(m_tabBarStyleCombo->currentData().toInt());
     s.wheelScrollLines = m_wheelLinesSpin->value();
@@ -1167,6 +1306,9 @@ void ConfigWindow::applyAndSave()
     const bool saved = Config::save(m_settings);
     if (m_settings.syncKdeGlobals) {
         KdeColorScheme::syncToKdeGlobals(m_settings);
+        if (m_settings.gtk.syncWithKute) {
+            applyGtkNow();
+        }
     }
     Config::syncFontconfig(m_settings);
     Config::reloadStyleInstances();

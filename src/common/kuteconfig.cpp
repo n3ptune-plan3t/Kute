@@ -372,6 +372,21 @@ ThemeSettings Config::load()
         }
     }
 
+    ini.beginGroup(QStringLiteral("Gtk"));
+    s.gtk.syncWithKute = ini.value(QStringLiteral("sync_with_kute"), s.gtk.syncWithKute).toBool();
+    s.gtk.gtkTheme = ini.value(QStringLiteral("gtk_theme"), s.gtk.gtkTheme).toString();
+    s.gtk.iconTheme = ini.value(QStringLiteral("icon_theme"), s.gtk.iconTheme).toString();
+    s.gtk.cursorTheme = ini.value(QStringLiteral("cursor_theme"), s.gtk.cursorTheme).toString();
+    s.gtk.cursorSize = qBound(12, ini.value(QStringLiteral("cursor_size"), s.gtk.cursorSize).toInt(), 96);
+    s.gtk.fontName = ini.value(QStringLiteral("font_name"), s.gtk.fontName).toString();
+    s.gtk.preferDark = ini.value(QStringLiteral("prefer_dark"), s.gtk.preferDark).toBool();
+    s.gtk.fontHinting = ini.value(QStringLiteral("font_hinting"), s.gtk.fontHinting).toString();
+    s.gtk.fontAntialiasing = ini.value(QStringLiteral("font_antialiasing"), s.gtk.fontAntialiasing).toString();
+    s.gtk.fontRgbaOrder = ini.value(QStringLiteral("font_rgba_order"), s.gtk.fontRgbaOrder).toString();
+    s.gtk.textScalingFactor = qBound(0.5, ini.value(QStringLiteral("text_scaling_factor"), s.gtk.textScalingFactor).toDouble(), 3.0);
+    s.gtk.enableEventSounds = ini.value(QStringLiteral("enable_event_sounds"), s.gtk.enableEventSounds).toBool();
+    ini.endGroup();
+
     return s;
 }
 
@@ -524,6 +539,21 @@ bool Config::save(const ThemeSettings &s)
         ini.setValue(QStringLiteral("scale"), it.value().scale);
         ini.endGroup();
     }
+
+    ini.beginGroup(QStringLiteral("Gtk"));
+    ini.setValue(QStringLiteral("sync_with_kute"), s.gtk.syncWithKute);
+    ini.setValue(QStringLiteral("gtk_theme"), s.gtk.gtkTheme);
+    ini.setValue(QStringLiteral("icon_theme"), s.gtk.iconTheme);
+    ini.setValue(QStringLiteral("cursor_theme"), s.gtk.cursorTheme);
+    ini.setValue(QStringLiteral("cursor_size"), s.gtk.cursorSize);
+    ini.setValue(QStringLiteral("font_name"), s.gtk.fontName);
+    ini.setValue(QStringLiteral("prefer_dark"), s.gtk.preferDark);
+    ini.setValue(QStringLiteral("font_hinting"), s.gtk.fontHinting);
+    ini.setValue(QStringLiteral("font_antialiasing"), s.gtk.fontAntialiasing);
+    ini.setValue(QStringLiteral("font_rgba_order"), s.gtk.fontRgbaOrder);
+    ini.setValue(QStringLiteral("text_scaling_factor"), s.gtk.textScalingFactor);
+    ini.setValue(QStringLiteral("enable_event_sounds"), s.gtk.enableEventSounds);
+    ini.endGroup();
 
     ini.sync();
     return ini.status() == QSettings::NoError;

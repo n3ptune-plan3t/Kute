@@ -1,0 +1,194 @@
+/* Kute GTK 3 Theme — Light (derived from adw-gtk3 color token structure, LGPL-2.1)
+ * Styled around Kute's original Qt6 Laptop HIG (docs/HIG.md).
+ */
+
+@define-color kute_sunken #EAECEF;
+@define-color kute_base #F4F6F8;
+@define-color kute_raised #FFFFFF;
+@define-color kute_control #F9FAFB;
+@define-color kute_text_primary #1A2029;
+@define-color kute_text_secondary #4B5563;
+@define-color kute_border rgba(26, 32, 41, 0.14);
+@define-color kute_accent #1F64B8;
+@define-color kute_accent_fg #FFFFFF;
+@define-color kute_success #1B6E3E;
+@define-color kute_warning #8A5300;
+@define-color kute_danger #B42318;
+@define-color kute_selection_bg alpha(@kute_accent, 0.80);
+
+/* adw-gtk3 / GTK3 public named color compatibility */
+@define-color theme_bg_color @kute_base;
+@define-color theme_fg_color @kute_text_primary;
+@define-color theme_base_color @kute_raised;
+@define-color theme_text_color @kute_text_primary;
+@define-color theme_selected_bg_color @kute_selection_bg;
+@define-color theme_selected_fg_color @kute_accent_fg;
+@define-color insensitive_bg_color @kute_sunken;
+@define-color insensitive_fg_color @kute_text_secondary;
+@define-color borders @kute_border;
+@define-color accent_bg_color @kute_accent;
+@define-color accent_fg_color @kute_accent_fg;
+@define-color accent_color @kute_accent;
+@define-color window_bg_color @kute_base;
+@define-color window_fg_color @kute_text_primary;
+@define-color view_bg_color @kute_raised;
+@define-color view_fg_color @kute_text_primary;
+@define-color headerbar_bg_color shade(@kute_base, 0.98);
+@define-color headerbar_fg_color @kute_text_primary;
+@define-color popover_bg_color @kute_raised;
+@define-color popover_fg_color @kute_text_primary;
+@define-color card_bg_color @kute_raised;
+@define-color card_fg_color @kute_text_primary;
+@define-color success_color @kute_success;
+@define-color warning_color @kute_warning;
+@define-color error_color @kute_danger;
+@define-color destructive_bg_color @kute_danger;
+
+/* Base window & surfaces */
+window, .background {
+  background-color: @window_bg_color;
+  color: @window_fg_color;
+}
+
+/* Headerbar & CSD window controls (matches KuteWaylandDecoration) */
+headerbar, .titlebar {
+  min-height: 36px;
+  padding: 0 8px;
+  background-image: linear-gradient(to bottom, shade(@headerbar_bg_color, 1.03), @headerbar_bg_color);
+  color: @headerbar_fg_color;
+  border-bottom: 1px solid @borders;
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.45);
+}
+
+headerbar button.titlebutton {
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0;
+  margin: 0 2px;
+  border-radius: 7px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: @headerbar_fg_color;
+}
+
+headerbar button.titlebutton:hover {
+  background-color: alpha(@accent_bg_color, 0.20);
+  border-color: alpha(@accent_bg_color, 0.32);
+}
+
+headerbar button.titlebutton.close:hover {
+  background-color: alpha(@kute_danger, 0.85);
+  color: #FFFFFF;
+}
+
+/* Buttons — 36px control height, 8px radius, subtle top highlight */
+button {
+  min-height: 32px;
+  padding: 2px 14px;
+  border-radius: 8px;
+  border: 1px solid @borders;
+  background-color: @kute_control;
+  color: @kute_text_primary;
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.35);
+  transition: background-color 80ms ease, border-color 80ms ease;
+}
+
+button:hover {
+  background-color: mix(@kute_control, @kute_text_primary, 0.06);
+  border-color: alpha(@kute_accent, 0.45);
+}
+
+button:checked, button.suggested-action {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+  border-color: shade(@accent_bg_color, 0.88);
+}
+
+button.destructive-action {
+  background-color: @kute_danger;
+  color: #FFFFFF;
+}
+
+/* Entries & sunken wells */
+entry, spinbutton, textview text {
+  min-height: 32px;
+  padding: 2px 10px;
+  border-radius: 8px;
+  border: 1px solid @borders;
+  background-color: @view_bg_color;
+  color: @view_fg_color;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+entry:focus, spinbutton:focus-within {
+  border-color: @accent_bg_color;
+  box-shadow: 0 0 0 2px alpha(@accent_bg_color, 0.25);
+}
+
+/* Views, lists & translucent selection */
+treeview.view, list, iconview {
+  background-color: @view_bg_color;
+  color: @view_fg_color;
+}
+
+treeview.view:selected, list row:selected, iconview:selected, selection {
+  background-color: @theme_selected_bg_color;
+  color: @theme_selected_fg_color;
+  border-radius: 6px;
+}
+
+/* Menus & popovers */
+menu, .menu, popover > contents {
+  padding: 6px;
+  border-radius: 8px;
+  border: 1px solid @borders;
+  background-color: @popover_bg_color;
+  color: @popover_fg_color;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14), inset 0 1px rgba(255, 255, 255, 0.35);
+}
+
+menuitem {
+  min-height: 30px;
+  padding: 2px 10px;
+  border-radius: 6px;
+}
+
+menuitem:hover {
+  background-color: @theme_selected_bg_color;
+  color: @theme_selected_fg_color;
+}
+
+/* Progress bars */
+progressbar trough {
+  min-height: 8px;
+  border-radius: 999px;
+  background-color: @kute_sunken;
+  border: 1px solid @borders;
+}
+
+progressbar progress {
+  min-height: 6px;
+  border-radius: 999px;
+  background-color: @accent_bg_color;
+}
+
+/* Persistent 12px slim scrollbars (Kute Laptop HIG) */
+scrollbar {
+  background-color: transparent;
+}
+
+scrollbar slider {
+  min-width: 8px;
+  min-height: 36px;
+  margin: 2px;
+  border-radius: 999px;
+  background-color: alpha(@kute_text_secondary, 0.42);
+}
+
+scrollbar slider:hover {
+  background-color: alpha(@kute_text_secondary, 0.68);
+}
+
+scrollbar slider:active {
+  background-color: @accent_bg_color;
+}

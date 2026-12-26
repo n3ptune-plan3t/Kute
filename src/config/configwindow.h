@@ -41,6 +41,8 @@ private:
     QWidget *buildTextureTab();
     QWidget *buildFontsIconsTab();
     QWidget *buildInterfaceTab();
+    QWidget *buildGtkTab();
+    void applyGtkNow();
     QWidget *buildPreviewPanel();
 
     void loadIntoUi();
@@ -81,6 +83,18 @@ private:
     QDoubleSpinBox *m_sheenSpin = nullptr;
     QDoubleSpinBox *m_surfaceTintSpin = nullptr;
     QDoubleSpinBox *m_selectionOpacitySpin = nullptr;
+    QCheckBox *m_gtkSyncCheck = nullptr;
+    QComboBox *m_gtkThemeCombo = nullptr;
+    QComboBox *m_gtkIconThemeCombo = nullptr;
+    QComboBox *m_gtkCursorThemeCombo = nullptr;
+    QSpinBox *m_gtkCursorSizeSpin = nullptr;
+    QLineEdit *m_gtkFontEdit = nullptr;
+    QCheckBox *m_gtkPreferDarkCheck = nullptr;
+    QComboBox *m_gtkHintingCombo = nullptr;
+    QComboBox *m_gtkAntialiasCombo = nullptr;
+    QComboBox *m_gtkRgbaCombo = nullptr;
+    QDoubleSpinBox *m_gtkTextScaleSpin = nullptr;
+    QCheckBox *m_gtkEventSoundsCheck = nullptr;
     QCheckBox *m_wellShadowsCheck = nullptr;
     QCheckBox *m_pointerGlowCheck = nullptr;
     QComboBox *m_gradientModeCombo = nullptr;

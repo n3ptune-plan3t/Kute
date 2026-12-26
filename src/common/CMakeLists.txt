@@ -5,6 +5,8 @@ add_library(kute-common SHARED
     kdecolorscheme.cpp
     svgcoloriconengine.h
     svgcoloriconengine.cpp
+    gtksettings.h
+    gtksettings.cpp
 )
 
 set_target_properties(kute-common PROPERTIES

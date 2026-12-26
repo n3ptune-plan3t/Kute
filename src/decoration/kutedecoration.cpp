@@ -15,11 +15,22 @@
 namespace Kute {
 
 namespace {
-constexpr int kTitleBarHeight = 32;
-constexpr int kBorderWidth = 2;
-constexpr qreal kButtonSize = 22.0;
+constexpr int kTitleBarHeight = 36;
+constexpr int kBorderWidth = 1;
+constexpr qreal kButtonSize = 26.0;
 constexpr qreal kButtonSpacing = 6.0;
-constexpr qreal kButtonMarginRight = 8.0;
+constexpr qreal kButtonMarginRight = 10.0;
+
+inline QColor mixColor(const QColor &a, const QColor &b, qreal t)
+{
+    const qreal c = qBound(0.0, t, 1.0);
+    return QColor::fromRgbF(
+        a.redF() * (1.0 - c) + b.redF() * c,
+        a.greenF() * (1.0 - c) + b.greenF() * c,
+        a.blueF() * (1.0 - c) + b.blueF() * c,
+        a.alphaF() * (1.0 - c) + b.alphaF() * c
+    );
+}
 
 template <typename Window, typename Device>
 void setResizeCursor(Window *window, Device *device, Qt::CursorShape shape)
@@ -218,9 +229,12 @@ void KuteWaylandDecoration::paint(QPaintDevice *device)
     const QRectF titleRect(0.0, 0.0, surfaceRect.width(), kTitleBarHeight);
 
     const QColor baseBg = m_palette.color(active ? QPalette::Active : QPalette::Inactive, QPalette::Window);
-    const QColor titleBg = active ? baseBg.lighter(108) : baseBg.darker(104);
-    const QColor fg = m_palette.color(active ? QPalette::Active : QPalette::Inactive, QPalette::WindowText);
+    const bool isDark = baseBg.lightnessF() < 0.5;
     const QColor accent = m_palette.color(QPalette::Active, QPalette::Highlight);
+    const QColor tintBase = mixColor(baseBg, accent, qBound(0.0, m_settings.texture.surfaceTintStrength, 0.12) * (active ? 1.1 : 0.4));
+    const QColor titleBg = active ? (isDark ? tintBase.lighter(112) : mixColor(tintBase, Qt::white, 0.35))
+                                  : (isDark ? baseBg.darker(106) : mixColor(baseBg, Qt::black, 0.03));
+    const QColor fg = m_palette.color(active ? QPalette::Active : QPalette::Inactive, QPalette::WindowText);
     const qreal radius = maxState ? 0.0 : qMin<qreal>(m_settings.texture.cornerRadius, 10.0);
 
     QPainter p(device);
@@ -235,29 +249,41 @@ void KuteWaylandDecoration::paint(QPaintDevice *device)
     }
     p.fillPath(framePath, baseBg);
 
-    // Titlebar surface + subtle sheen + Kute texture
+    // Titlebar surface + HIG gradient + Kute texture + optional Winter Frost
     QPainterPath titlePath;
     if (radius > 0.5) {
         titlePath.addRoundedRect(titleRect, radius, radius);
+        titlePath.addRect(QRectF(0.0, radius, titleRect.width(), qMax(0.0, titleRect.height() - radius)));
+        titlePath = titlePath.simplified();
     } else {
         titlePath.addRect(titleRect);
     }
-    QLinearGradient grad(titleRect.topLeft(), titleRect.bottomLeft());
-    grad.setColorAt(0.0, titleBg.lighter(106));
-    grad.setColorAt(1.0, titleBg);
-    p.fillPath(titlePath, grad);
+    p.fillPath(titlePath, m_textureEngine.makeGradientBrush(titleRect, titleBg, false, 0.45));
+    m_textureEngine.paintSurfaceTexture(&p, titleRect, SurfaceToolbars, titleBg, titlePath, 1.0, nullptr, &m_palette);
+    m_textureEngine.paintWinterFrostOverlay(&p, titleRect, titlePath, isDark, true, true, false, true);
 
-    m_textureEngine.paintSurfaceTexture(&p, titleRect, SurfaceWindow, titleBg, titlePath, 1.0, nullptr, &m_palette);
-
-    // Crisp hairline separator below titlebar & outer border
+    // Luminous top inner edge highlight (Kute Laptop HIG elevation cue)
     const qreal hairline = TextureEngine::snappedHairlineWidth(&p, 1.0);
-    QColor borderCol = fg;
-    borderCol.setAlphaF(active ? 0.24 : 0.14);
+    if (active) {
+        p.save();
+        p.setClipPath(titlePath);
+        p.setPen(QPen(QColor(255, 255, 255, isDark ? 24 : 110), hairline));
+        p.drawLine(QPointF(border + radius * 0.5, 1.0),
+                   QPointF(surfaceRect.width() - border - radius * 0.5, 1.0));
+        p.restore();
+    }
+
+    // Crisp hairline separator below titlebar & accent-tinted outer border
+    QColor borderCol = active ? mixColor(fg, accent, 0.20) : fg;
+    borderCol.setAlphaF(active ? (isDark ? 0.26 : 0.18) : 0.12);
     p.setPen(QPen(borderCol, hairline));
     p.setBrush(Qt::NoBrush);
     if (!maxState) {
         p.drawPath(framePath);
     }
+    QColor sepCol = fg;
+    sepCol.setAlphaF(active ? (isDark ? 0.14 : 0.10) : 0.08);
+    p.setPen(QPen(sepCol, hairline));
     p.drawLine(QPointF(border, kTitleBarHeight - hairline * 0.5),
                QPointF(surfaceRect.width() - border, kTitleBarHeight - hairline * 0.5));
 
@@ -269,45 +295,73 @@ void KuteWaylandDecoration::paint(QPaintDevice *device)
         titleFont.setWeight(QFont::DemiBold);
     }
     p.setFont(titleFont);
-    p.setPen(fg);
+    QColor titleCol = fg;
+    if (!active) {
+        titleCol.setAlphaF(0.68);
+    }
+    p.setPen(titleCol);
     const QString title = waylandWindow()->window()->title();
-    const QRectF textRect(border + 10.0, 0.0,
-                          qMax(0.0, buttonsLeftEdge() - border - 18.0), kTitleBarHeight);
+    const QRectF textRect(border + 14.0, 0.0,
+                          qMax(0.0, buttonsLeftEdge() - border - 22.0), kTitleBarHeight);
     const QString elided = p.fontMetrics().elidedText(title, Qt::ElideRight, qRound(textRect.width()));
     p.drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft, elided);
 
-    // Vector window control buttons
+    // Original Kute geometric CSD window control buttons (squircle hit pads + custom vector glyphs)
+    const QColor dangerCol = isDark ? QColor(242, 125, 114) : QColor(180, 35, 24);
     auto drawBtn = [&](Button id, const QRectF &r, bool isClose) {
         if (!r.isValid()) {
             return;
         }
         const bool hov = (m_hovered == id);
         const bool prs = (m_pressed == id);
+        const qreal btnR = (radius <= 0.5) ? 0.0 : qMin<qreal>(7.0, r.height() * 0.28);
+
         if (hov || prs) {
-            QColor bg = isClose ? QColor(200, 72, 72) : accent;
-            bg.setAlphaF(prs ? 0.90 : (isClose ? 0.78 : 0.28));
-            p.setPen(Qt::NoPen);
+            QColor bg = isClose ? dangerCol : accent;
+            bg.setAlphaF(prs ? (isClose ? 0.94 : 0.36) : (isClose ? 0.86 : 0.20));
+            QColor rim = isClose ? dangerCol : accent;
+            rim.setAlphaF(prs ? 0.65 : 0.36);
+            p.setPen(QPen(rim, hairline));
             p.setBrush(bg);
-            p.drawRoundedRect(r, 4.0, 4.0);
+            p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), btnR, btnR);
         }
 
-        const QColor glyphColor = (isClose && (hov || prs)) ? Qt::white : fg;
-        p.setPen(QPen(glyphColor, 1.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        QColor glyphColor = (isClose && (hov || prs)) ? (isDark ? QColor(14, 23, 36) : Qt::white) : fg;
+        if (!active && !hov && !prs) {
+            glyphColor.setAlphaF(0.62);
+        }
+        const QPointF c = r.center();
+        const qreal strokeW = 1.65;
+        p.setPen(QPen(glyphColor, strokeW, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         p.setBrush(Qt::NoBrush);
 
-        const QPointF c = r.center();
-        const qreal d = 4.2;
-        if (id == Button::Close) {
-            p.drawLine(QPointF(c.x() - d, c.y() - d), QPointF(c.x() + d, c.y() + d));
-            p.drawLine(QPointF(c.x() + d, c.y() - d), QPointF(c.x() - d, c.y() + d));
+        if (id == Button::Minimize) {
+            // Original rounded pill bar slightly lower than optical center
+            p.drawLine(QPointF(c.x() - 4.8, c.y() + 2.6), QPointF(c.x() + 4.8, c.y() + 2.6));
         } else if (id == Button::Maximize) {
             if (maxState) {
-                p.drawRoundedRect(QRectF(c.x() - d + 1.2, c.y() - d + 1.2, d * 1.6, d * 1.6), 1.0, 1.0);
+                // Restore: dual overlapping rounded window silhouettes
+                const QRectF front(c.x() - 4.4, c.y() - 2.6, 7.2, 7.2);
+                p.drawRoundedRect(front, 1.5, 1.5);
+                QPainterPath rear;
+                rear.moveTo(c.x() - 1.8, c.y() - 4.4);
+                rear.lineTo(c.x() + 3.6, c.y() - 4.4);
+                rear.quadTo(c.x() + 4.6, c.y() - 4.4, c.x() + 4.6, c.y() - 3.4);
+                rear.lineTo(c.x() + 4.6, c.y() + 1.8);
+                p.drawPath(rear);
             } else {
-                p.drawRoundedRect(QRectF(c.x() - d, c.y() - d, d * 2.0, d * 2.0), 1.2, 1.2);
+                // Maximize: rounded frame with accented top window-bar line
+                const QRectF frame(c.x() - 4.4, c.y() - 4.4, 8.8, 8.8);
+                p.drawRoundedRect(frame, 1.8, 1.8);
+                p.setPen(QPen(glyphColor, 2.2, Qt::SolidLine, Qt::RoundCap));
+                p.drawLine(QPointF(frame.left() + 2.2, frame.top() + 0.8),
+                           QPointF(frame.right() - 2.2, frame.top() + 0.8));
             }
-        } else if (id == Button::Minimize) {
-            p.drawLine(QPointF(c.x() - d, c.y() + 2.5), QPointF(c.x() + d, c.y() + 2.5));
+        } else if (id == Button::Close) {
+            // Balanced rounded diagonal cross
+            const qreal d = 4.0;
+            p.drawLine(QPointF(c.x() - d, c.y() - d), QPointF(c.x() + d, c.y() + d));
+            p.drawLine(QPointF(c.x() + d, c.y() - d), QPointF(c.x() - d, c.y() + d));
         }
     };
 

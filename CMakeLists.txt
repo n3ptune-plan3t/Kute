@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 project(kute
-    VERSION 0.2.3
+    VERSION 0.3.0
     DESCRIPTION "Modern texture-capable Qt6 Fusion alternative, Wayland blur/CSD engine, and KDE-integrated platform theme"
     LANGUAGES C CXX
 )
@@ -123,3 +123,5 @@ endif()
 
 install(DIRECTORY data/colors DESTINATION "${CMAKE_INSTALL_DATADIR}/kute")
 install(DIRECTORY data/textures DESTINATION "${CMAKE_INSTALL_DATADIR}/kute")
+install(DIRECTORY data/gtk/Kute DESTINATION "${CMAKE_INSTALL_DATADIR}/themes")
+install(FILES data/gtk/LICENSE-adw-gtk3 DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/kute")
