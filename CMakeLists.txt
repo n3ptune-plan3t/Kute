@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 project(kute
-    VERSION 0.3.0
+    VERSION 0.3.1
     DESCRIPTION "Modern texture-capable Qt6 Fusion alternative, Wayland blur/CSD engine, and KDE-integrated platform theme"
     LANGUAGES C CXX
 )
@@ -23,6 +23,7 @@ option(KUTE_ENABLE_KF6 "Enable optional KDE Frameworks 6 integration when found"
 option(KUTE_ENABLE_DBUS "Enable D-Bus live reload for XDG Portal and KDE KGlobalSettings" ON)
 option(KUTE_ENABLE_WAYLAND_BLUR "Enable Wayland ext-background-effect-v1 and kde-blur compositor blur" ON)
 option(KUTE_BUILD_WAYLAND_DECORATION "Build optional Wayland CSD decoration plugin when private headers are available" ON)
+option(KUTE_INSTALL_GTK_THEME "Install optional Kute GTK 3/4 theme files" OFF)
 
 add_compile_options(
     $<$<COMPILE_LANGUAGE:CXX>:-Wall>
@@ -123,5 +124,7 @@ endif()
 
 install(DIRECTORY data/colors DESTINATION "${CMAKE_INSTALL_DATADIR}/kute")
 install(DIRECTORY data/textures DESTINATION "${CMAKE_INSTALL_DATADIR}/kute")
-install(DIRECTORY data/gtk/Kute DESTINATION "${CMAKE_INSTALL_DATADIR}/themes")
-install(FILES data/gtk/LICENSE-adw-gtk3 DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/kute")
+if(KUTE_INSTALL_GTK_THEME)
+    install(DIRECTORY data/gtk/Kute DESTINATION "${CMAKE_INSTALL_DATADIR}/themes")
+    install(FILES data/gtk/LICENSE-adw-gtk3 DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/kute")
+endif()

@@ -31,7 +31,7 @@ static void printUsage(QTextStream &out)
         << "  kute-ctl generate-scheme --name <Name> --bg <#RRGGBB> --fg <#RRGGBB> --accent <#RRGGBB> [--view <#RRGGBB>] [--button <#RRGGBB>] [--out <file.colors>] [--apply]\n"
         << "  kute-ctl generate-scheme --from-json <palette.json> [--name <Name>] [--out <file.colors>] [--apply]\n"
         << "  kute-ctl sync-kde\n"
-        << "  kute-ctl sync-gtk\n";
+        << "  kute-ctl sync-gtk [--force]\n";
 }
 
 static QString findSchemeByFileName(const QString &fileName)
@@ -544,6 +544,11 @@ int main(int argc, char *argv[])
 
     if (cmd == QStringLiteral("sync-gtk")) {
         ThemeSettings s = Config::load();
+        const bool force = args.contains(QStringLiteral("--force"));
+        if (!s.gtk.syncWithKute && !force) {
+            out << "GTK sync is disabled (opt-in). Enable [Gtk] sync_with_kute=true or pass --force.\n";
+            return 0;
+        }
         QPalette pal;
         if (!s.colorSchemePath.isEmpty()) {
             if (const auto loaded = KdeColorScheme::loadPalette(s.colorSchemePath)) {

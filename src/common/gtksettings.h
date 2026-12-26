@@ -9,7 +9,7 @@ namespace Kute {
 // Native C++/Qt GTK 2/3/4 + gsettings + xsettingsd configuration manager
 // (modeled on standard FreeDesktop / nwg-look config targets, zero GTK runtime dependency).
 struct GtkSettings {
-    bool syncWithKute = true;
+    bool syncWithKute = false; // Strictly opt-in; never modifies GTK configs unless enabled
     QString gtkTheme = QStringLiteral("Kute");
     QString iconTheme;
     QString cursorTheme = QStringLiteral("default");

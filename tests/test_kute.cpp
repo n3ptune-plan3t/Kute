@@ -1566,8 +1566,9 @@ private slots:
         QVERIFY(QFileInfo::exists(QStringLiteral(KUTE_SOURCE_DIR "/data/gtk/Kute/gtk-4.0/gtk-dark.css")));
         QVERIFY(QFileInfo::exists(QStringLiteral(KUTE_SOURCE_DIR "/data/gtk/LICENSE-adw-gtk3")));
 
-        // 2. Verify GtkSettings round-trips through Config
+        // 2. Verify GtkSettings defaults to opt-in OFF and round-trips through Config
         ThemeSettings s;
+        QVERIFY(!s.gtk.syncWithKute);
         s.gtk.syncWithKute = true;
         s.gtk.gtkTheme = QStringLiteral("Kute");
         s.gtk.iconTheme = QStringLiteral("Papirus-Dark");

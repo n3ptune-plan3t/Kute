@@ -574,8 +574,9 @@ QWidget *ConfigWindow::buildGtkTab()
     lay->setSpacing(12);
 
     auto *intro = new QLabel(
-        QStringLiteral("Manage GTK 2 / GTK 3 / GTK 4 settings, gsettings, xsettingsd, and dynamic "
-                       "Kute color overrides natively without installing nwg-look."),
+        QStringLiteral("Optional: manage GTK 2 / GTK 3 / GTK 4 settings, gsettings, xsettingsd, and dynamic "
+                       "Kute color overrides natively without nwg-look. Disabled by default so Kute never "
+                       "modifies your existing GTK setup unless you opt in below."),
         page);
     intro->setWordWrap(true);
     lay->addWidget(intro);
@@ -584,7 +585,7 @@ QWidget *ConfigWindow::buildGtkTab()
     form->setHorizontalSpacing(12);
     form->setVerticalSpacing(10);
 
-    m_gtkSyncCheck = new QCheckBox(QStringLiteral("Auto-sync GTK colors, dark mode & font with Kute"), page);
+    m_gtkSyncCheck = new QCheckBox(QStringLiteral("Enable GTK sync (auto-apply colors, dark mode & font with Kute)"), page);
     form->addRow(QString(), m_gtkSyncCheck);
 
     m_gtkThemeCombo = new QComboBox(page);
