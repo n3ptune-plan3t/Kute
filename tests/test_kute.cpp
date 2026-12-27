@@ -275,7 +275,7 @@ private slots:
         QVERIFY(fcXml.contains(QStringLiteral("<const>hintslight</const>")));
         QVERIFY(fcXml.contains(QStringLiteral("<const>rgb</const>")));
         QVERIFY(fcXml.contains(QStringLiteral("<const>lcddefault</const>")));
-        QVERIFY(fcXml.contains(QStringLiteral("<double>96</double>")));
+        QVERIFY(!fcXml.contains(QStringLiteral("name=\"dpi\"")));
         QCOMPARE(loaded.accentColorOverride, QStringLiteral("#5b8ab8"));
         QCOMPARE(loaded.preventUnfocusedWheelScroll, false);
         QCOMPARE(loaded.displayDensity, DisplayDensity::Compact);
@@ -872,10 +872,19 @@ private slots:
         QVERIFY(xml.contains(QStringLiteral("<const>lcddefault</const>")));
         QVERIFY(Config::fontconfigFile().endsWith(QStringLiteral("/fontconfig/fonts.conf")));
 
+        QVERIFY(!xml.contains(QStringLiteral("name=\"dpi\"")));
+        QVERIFY(xml.contains(QStringLiteral("<edit name=\"embeddedbitmap\" mode=\"assign\"><bool>false</bool></edit>")));
+
+        s.fontSubpixelRgb = QStringLiteral("none");
+        const QString xmlGray = Config::generateFontconfigXml(s);
+        QVERIFY(xmlGray.contains(QStringLiteral("<edit name=\"rgba\" mode=\"assign\"><const>none</const></edit>")));
+        QVERIFY(xmlGray.contains(QStringLiteral("<edit name=\"lcdfilter\" mode=\"assign\"><const>lcdnone</const></edit>")));
+
         s.fontLiftRegularToMedium = true;
         const QString xmlLift = Config::generateFontconfigXml(s);
-        QVERIFY(xmlLift.contains(QStringLiteral("<test name=\"family\"><string>IBM Plex Sans</string></test>")));
-        QVERIFY(xmlLift.contains(QStringLiteral("<edit name=\"weight\" mode=\"assign\"><const>medium</const></edit>")));
+        QVERIFY(xmlLift.contains(QStringLiteral("<selectfont>")));
+        QVERIFY(xmlLift.contains(QStringLiteral("<glob>*/IBMPlexSans-Regular.ttf</glob>")));
+        QVERIFY(!xmlLift.contains(QStringLiteral("<match target=\"pattern\">")));
 
         s.overrideFonts = false;
         const QString xmlNoAlias = Config::generateFontconfigXml(s);

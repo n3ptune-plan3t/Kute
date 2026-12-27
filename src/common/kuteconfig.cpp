@@ -672,24 +672,29 @@ QString Config::generateFontconfigXml(const ThemeSettings &s)
     if (!s.fontSubpixelRgb.isEmpty()) {
         xml += QStringLiteral("    <edit name=\"rgba\" mode=\"assign\"><const>%1</const></edit>\n")
                    .arg(s.fontSubpixelRgb.toHtmlEscaped());
-        if (s.fontSubpixelRgb != QStringLiteral("none")) {
-            xml += QStringLiteral("    <edit name=\"lcdfilter\" mode=\"assign\"><const>lcddefault</const></edit>\n");
-        }
+        const QString lcdFilter = (s.fontSubpixelRgb == QStringLiteral("none"))
+                                      ? QStringLiteral("lcdnone")
+                                      : QStringLiteral("lcddefault");
+        xml += QStringLiteral("    <edit name=\"lcdfilter\" mode=\"assign\"><const>%1</const></edit>\n")
+                   .arg(lcdFilter);
     }
 
-    if (s.fontDpi > 0) {
-        xml += QStringLiteral("    <edit name=\"dpi\" mode=\"assign\"><double>%1</double></edit>\n")
-                   .arg(s.fontDpi);
-    }
+    // Never emit <edit name="dpi"> inside target="font": Wayland compositors (e.g. niri at 125%)
+    // already scale output, and overriding font DPI can double-scale text in apps that honor it.
+    xml += QStringLiteral("    <edit name=\"embeddedbitmap\" mode=\"assign\"><bool>false</bool></edit>\n");
     xml += QStringLiteral("  </match>\n");
 
+    // Reject the Regular face directly so Medium resolves reliably for both generic aliases
+    // (sans-serif, system-ui) and plain family requests without depending on pattern rule order.
     const QString sansLiftFam = extractFamily(s.generalFont);
     if (s.fontLiftRegularToMedium && !sansLiftFam.isEmpty()) {
-        xml += QStringLiteral("  <match target=\"pattern\">\n");
-        xml += QStringLiteral("    <test name=\"family\"><string>%1</string></test>\n").arg(sansLiftFam.toHtmlEscaped());
-        xml += QStringLiteral("    <test name=\"weight\" compare=\"eq\"><const>regular</const></test>\n");
-        xml += QStringLiteral("    <edit name=\"weight\" mode=\"assign\"><const>medium</const></edit>\n");
-        xml += QStringLiteral("  </match>\n");
+        QString compactFam = sansLiftFam;
+        compactFam.remove(QLatin1Char(' '));
+        xml += QStringLiteral("  <selectfont>\n");
+        xml += QStringLiteral("    <rejectfont>\n");
+        xml += QStringLiteral("      <glob>*/%1-Regular.ttf</glob>\n").arg(compactFam.toHtmlEscaped());
+        xml += QStringLiteral("    </rejectfont>\n");
+        xml += QStringLiteral("  </selectfont>\n");
     }
 
     if (s.overrideFonts) {
