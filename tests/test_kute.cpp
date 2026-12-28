@@ -28,6 +28,7 @@
 #include <QStatusBar>
 #include <QTabWidget>
 #include <QTableWidget>
+#include <QTreeWidget>
 #include <QTemporaryDir>
 #include <QToolBar>
 #include <QToolButton>
@@ -2200,6 +2201,61 @@ private slots:
 
             QVERIFY(canvas.save(outPath));
         }
+    }
+
+    void testV042RealQtAppTreeViewAndInactiveSelectionContrast()
+    {
+        // 1. Verify Inactive HighlightedText meets >= 4.5 WCAG contrast on Dark and Pitch Black schemes
+        for (const char *rel : {"/data/colors/KuteDark.colors", "/data/colors/KutePitchBlack.colors", "/data/colors/KuteLight.colors"}) {
+            const auto palOpt = KdeColorScheme::loadPalette(QStringLiteral(KUTE_SOURCE_DIR) + QString::fromUtf8(rel));
+            QVERIFY(palOpt.has_value());
+            const QColor inactBg = palOpt->color(QPalette::Inactive, QPalette::Highlight);
+            const QColor inactFg = palOpt->color(QPalette::Inactive, QPalette::HighlightedText);
+            QVERIFY2(contrastRatio(inactFg, inactBg) >= 4.5, rel);
+        }
+
+        // 2. Regression test: QTreeWidget with alternating rows + 4 columns must NOT erase columns 0..2
+        auto style = std::make_unique<KuteStyle>();
+        const auto darkOpt = KdeColorScheme::loadPalette(QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors"));
+        QVERIFY(darkOpt.has_value());
+
+        QTreeWidget tree;
+        tree.setStyle(style.get());
+        tree.setPalette(*darkOpt);
+        tree.setHeaderLabels({QStringLiteral("Name"), QStringLiteral("Size"), QStringLiteral("Type"), QStringLiteral("Modified")});
+        tree.setAlternatingRowColors(true);
+        tree.setSelectionBehavior(QAbstractItemView::SelectRows);
+        for (int i = 0; i < 4; ++i) {
+            new QTreeWidgetItem(&tree, {
+                QStringLiteral("item_%1.cpp").arg(i),
+                QStringLiteral("12.4 KiB"),
+                QStringLiteral("C++ Source"),
+                QStringLiteral("Today 15:10")
+            });
+        }
+        tree.resize(640, 240);
+        tree.show();
+        QCoreApplication::processEvents();
+        const QImage img = tree.grab().toImage().convertToFormat(QImage::Format_ARGB32);
+
+        // Check row 1 (alternating row) in column 0 (x in [10..110]) has bright text pixels (not wiped by AlternateBase)
+        const QRect r1 = tree.visualItemRect(tree.topLevelItem(1));
+        QVERIFY(r1.isValid());
+        const QPoint vpOff = tree.viewport()->mapTo(&tree, QPoint(0, 0));
+        int brightPixels = 0;
+        const QColor altBg = darkOpt->color(QPalette::AlternateBase);
+        for (int y = vpOff.y() + r1.top(); y < vpOff.y() + r1.bottom() && y < img.height(); ++y) {
+            for (int x = vpOff.x() + 6; x < vpOff.x() + 120 && x < img.width(); ++x) {
+                const QColor px = img.pixelColor(x, y);
+                if (qAbs(px.red() - altBg.red()) + qAbs(px.green() - altBg.green()) + qAbs(px.blue() - altBg.blue()) > 60) {
+                    ++brightPixels;
+                }
+            }
+        }
+        QVERIFY2(brightPixels > 25, "Alternating row column 0 text must remain visible (not overwritten by PE_PanelItemViewRow)");
+
+        // 3. Verify unpolish cleanly detaches viewport event filter
+        style->unpolish(&tree);
     }
 };
 

@@ -322,8 +322,19 @@ std::optional<QPalette> loadNativeKdeScheme(const QString &filePath, KdeDecorati
         pal.setColor(g, QPalette::Button, gBtn);
         pal.setColor(g, QPalette::ButtonText, fg(btnFg, gBtn));
         pal.setColor(g, QPalette::BrightText, selFg);
+        QColor gSelFg = fg(selFg, gSel);
+        auto wcagContrast = [](const QColor &a, const QColor &b) {
+            const qreal la = relativeLuminance(a);
+            const qreal lb = relativeLuminance(b);
+            return (qMax(la, lb) + 0.05) / (qMin(la, lb) + 0.05);
+        };
+        if (wcagContrast(gSelFg, gSel) < 4.5) {
+            const QColor lightOpt(255, 255, 255);
+            const QColor darkOpt(15, 20, 29);
+            gSelFg = (wcagContrast(lightOpt, gSel) >= wcagContrast(darkOpt, gSel)) ? lightOpt : darkOpt;
+        }
         pal.setColor(g, QPalette::Highlight, gSel);
-        pal.setColor(g, QPalette::HighlightedText, fg(selFg, gSel));
+        pal.setColor(g, QPalette::HighlightedText, gSelFg);
         pal.setColor(g, QPalette::Link, fg(viewLink, gView));
         pal.setColor(g, QPalette::LinkVisited, fg(viewVisited, gView));
         pal.setColor(g, QPalette::ToolTipBase, gTip);

@@ -508,6 +508,11 @@ void KuteStyle::unpolish(QWidget *widget)
 {
     if (widget) {
         widget->removeEventFilter(this);
+        if (auto *view = qobject_cast<QAbstractItemView *>(widget)) {
+            if (QWidget *vp = view->viewport()) {
+                vp->removeEventFilter(this);
+            }
+        }
         if (widget->property("ENABLE_BLUR_BEHIND_HINT").isValid()) {
             widget->setProperty("ENABLE_BLUR_BEHIND_HINT", false);
             if (QWindow *win = widget->windowHandle()) {
@@ -1002,15 +1007,9 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         if (!vopt) {
             break;
         }
-        QRect rowRect = vopt->rect;
-        // Only QTreeView calls PE_PanelItemViewRow once per row behind cell content;
-        // QTableView calls it per cell, so expanding rowRect horizontally paints over sibling cells.
-        if (const auto *tv = qobject_cast<const QTreeView *>(widget)) {
-            if (tv->viewport()) {
-                rowRect.setLeft(0);
-                rowRect.setRight(qMax(rowRect.right(), tv->viewport()->width() - 1));
-            }
-        }
+        // QTreeView::drawRow invokes PE_PanelItemViewRow per visible column/branch rect;
+        // paint strictly within vopt->rect so later columns never overwrite earlier columns.
+        const QRect rowRect = vopt->rect;
         const bool selected = vopt->state & State_Selected;
         const bool alt = vopt->features & QStyleOptionViewItem::Alternate;
         if (selected) {
@@ -1051,15 +1050,11 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         // or delegates where PE_PanelItemViewRow was not called — otherwise the selection
         // disappears (showing raw dark/black Base in dark mode or white Base in light mode).
         const auto *view = qobject_cast<const QAbstractItemView *>(widget);
-        const bool isTreeView = (qobject_cast<const QTreeView *>(widget) != nullptr);
         const bool isRowSelect = view && view->selectionBehavior() == QAbstractItemView::SelectRows;
         const bool isMultiColRow = vopt && (vopt->viewItemPosition == QStyleOptionViewItem::Beginning
                                             || vopt->viewItemPosition == QStyleOptionViewItem::Middle
                                             || vopt->viewItemPosition == QStyleOptionViewItem::End);
         if (isRowSelect || isMultiColRow) {
-            if (selected && isTreeView) {
-                return;
-            }
             if (!selected) {
                 const QColor hFill = mix(mix(pal.color(QPalette::Base), pal.color(QPalette::Text), 0.05),
                                          accentColor(pal), 0.06);
@@ -1396,6 +1391,38 @@ void KuteStyle::drawControl(ControlElement element,
             }
             painter->restore();
             return;
+        }
+        break;
+    }
+
+    case CE_ItemViewItem: {
+        const auto *vopt = qstyleoption_cast<const QStyleOptionViewItem *>(option);
+        if (vopt && (vopt->state & State_Selected) && !(vopt->state & State_Active)) {
+            const QColor baseHl = pal.color(QPalette::Highlight).isValid()
+                                      ? pal.color(QPalette::Highlight)
+                                      : accentColor(pal);
+            const QColor inactiveBg = mix(baseHl, pal.color(QPalette::Window), 0.38);
+            auto relLum = [](const QColor &c) {
+                auto lin = [](qreal ch) {
+                    return (ch <= 0.03928) ? (ch / 12.92) : std::pow((ch + 0.055) / 1.055, 2.4);
+                };
+                return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+            };
+            auto cr = [&](const QColor &a, const QColor &b) {
+                const qreal la = relLum(a), lb = relLum(b);
+                return (qMax(la, lb) + 0.05) / (qMin(la, lb) + 0.05);
+            };
+            const QColor curFg = pal.color(QPalette::HighlightedText);
+            if (cr(curFg, inactiveBg) < 4.5) {
+                QStyleOptionViewItem copy(*vopt);
+                const QColor bestFg = (cr(QColor(255, 255, 255), inactiveBg) >= cr(QColor(15, 20, 29), inactiveBg))
+                                          ? QColor(255, 255, 255)
+                                          : QColor(15, 20, 29);
+                copy.palette.setColor(QPalette::HighlightedText, bestFg);
+                copy.palette.setColor(QPalette::Text, bestFg);
+                QProxyStyle::drawControl(element, &copy, painter, widget);
+                return;
+            }
         }
         break;
     }
@@ -2584,7 +2611,7 @@ QSize KuteStyle::sizeFromContents(ContentsType type,
         sz.setWidth(size.width() + hPad * 2);
         sz.setHeight(qMax(size.height() + vPad * 2, compact ? 24 : (comfy ? 28 : 26)));
     } else if (type == CT_TabBarTab) {
-        const int tabPad = compact ? 12 : (comfy ? 20 : 16);
+        const int tabPad = compact ? 10 : (comfy ? 14 : 13);
         sz.setWidth(qMax(sz.width(), size.width() + tabPad * 2));
         sz.setHeight(qMax(sz.height(), minCtrlH));
     } else if (type == CT_HeaderSection) {
