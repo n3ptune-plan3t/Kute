@@ -114,7 +114,7 @@ struct TextureSettings {
     qreal sheenStrength = 0.0;                            // Off in Swiss Flat
     qreal surfaceTintStrength = 0.0;                      // 0.0 monochrome canvas; vivid accent reserved for active/selected states
     bool wellInnerShadows = false;                        // Off in Swiss Flat
-    bool pointerGlow = false;                             // Off in Swiss Flat
+    bool pointerGlow = true;                              // Pointer-following tile illumination (zero idle CPU)
     GradientFillMode gradientMode = GradientFillMode::None;
     qreal gradientStrength = 0.0;
     SeasonalEffect seasonalEffect = SeasonalEffect::None; // Opt-in zero-idle-cost edge frost & snow cap
@@ -203,7 +203,7 @@ struct ThemeSettings {
     bool showShortcutsInContextMenus = true;
     bool hoverEffect = true;
     bool preventUnfocusedWheelScroll = true;
-    DisplayDensity displayDensity = DisplayDensity::Default;
+    DisplayDensity displayDensity = DisplayDensity::Comfortable;
     TabBarStyle tabBarStyle = TabBarStyle::Underline;
     bool reducedMotion = false;
     bool highContrast = false;

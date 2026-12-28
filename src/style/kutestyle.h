@@ -84,6 +84,8 @@ private:
     void paintTopInnerHighlight(QPainter *painter, const QRectF &rect, const QPainterPath &clip, bool isDark) const;
     void paintWellInnerShadow(QPainter *painter, const QRectF &rect, const QPainterPath &clip, bool isDark, qreal depthScale = 1.0) const;
     void paintPointerGlow(QPainter *painter, const QRectF &rect, const QPainterPath &clip, const QWidget *widget, const QPalette &pal, qreal hoverAmt, bool isDark) const;
+    void paintPointerBorderGlow(QPainter *painter, const QRectF &rect, const QPainterPath &path, const QWidget *widget, const QPalette &pal, qreal hoverAmt, bool isDark, qreal strokeW) const;
+    void paintAreaAwarePressShade(QPainter *painter, const QRectF &rect, const QPainterPath &clip, const QPointF &normAnchor, qreal pressAmt, bool isDark) const;
     void paintFocusHalo(QPainter *painter, const QPainterPath &path, const QPalette &pal, qreal focusAmt, qreal penW) const;
     void drawArrowGlyph(QPainter *painter, const QRectF &rect, PrimitiveElement dir, const QColor &color) const;
     void syncWindowBlurHints(QWidget *widget) const;
@@ -94,8 +96,8 @@ private:
     bool m_singleClick = false;
     bool m_reducedMotion = false;
     bool m_preventUnfocusedWheelScroll = true;
-    DisplayDensity m_displayDensity = DisplayDensity::Default;
-    TabBarStyle m_tabBarStyle = TabBarStyle::Card;
+    DisplayDensity m_displayDensity = DisplayDensity::Comfortable;
+    TabBarStyle m_tabBarStyle = TabBarStyle::Underline;
 };
 
 class KuteProxyStyle : public QProxyStyle, public StyleInstance {

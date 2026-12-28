@@ -519,6 +519,7 @@ private slots:
         style->setTextureSettings(ts);
         qApp->setStyle(style);
 
+        style->setDisplayDensity(DisplayDensity::Default);
         QCOMPARE(style->pixelMetric(QStyle::PM_LayoutHorizontalSpacing), 12);
         QCOMPARE(style->pixelMetric(QStyle::PM_LayoutVerticalSpacing), 16);
         QCOMPARE(style->pixelMetric(QStyle::PM_ToolBarIconSize), 22);
@@ -1150,7 +1151,7 @@ private slots:
         const TextureSettings defaults;
         QCOMPARE(defaults.surfaceTintStrength, 0.0);
         QVERIFY(!defaults.wellInnerShadows);
-        QVERIFY(!defaults.pointerGlow);
+        QVERIFY(defaults.pointerGlow);
 
         // 2. Verify critically damped spring curve monotonicity & zero overshoot
         QCOMPARE(KuteAnimator::criticallyDampedCurve(0.0), 0.0);
@@ -1744,7 +1745,7 @@ private slots:
         QCOMPARE(ts.texture.sheenStrength, 0.0);
         QCOMPARE(ts.texture.surfaceTintStrength, 0.0);
         QVERIFY(!ts.texture.wellInnerShadows);
-        QVERIFY(!ts.texture.pointerGlow);
+        QVERIFY(ts.texture.pointerGlow);
         QCOMPARE(ts.texture.gradientMode, GradientFillMode::None);
         QCOMPARE(ts.texture.gradientStrength, 0.0);
         QCOMPARE(ts.tabBarStyle, TabBarStyle::Underline);
@@ -1947,6 +1948,250 @@ private slots:
                 p.setPen(muted);
                 p.drawText(QRect(x + 18, 404, 300, 36), Qt::AlignVCenter | Qt::AlignLeft,
                            QStringLiteral("Kute 0.4.0 • 0px grid • 2px borders • Pivot tabs"));
+            };
+
+            paintPanel(20, *pitchOpt, QStringLiteral("Kute Pitch Black (OLED)"));
+            paintPanel(392, *darkOpt, QStringLiteral("Kute Dark"));
+            paintPanel(764, *lightOpt, QStringLiteral("Kute Light"));
+
+            QVERIFY(canvas.save(outPath));
+        }
+    }
+
+    void testV041TabletTouchpadTilePhysicsAndPointerFollow()
+    {
+        // 1. Verify 0.4.1 tablet-with-touchpad defaults
+        const ThemeSettings ts;
+        QCOMPARE(ts.displayDensity, DisplayDensity::Comfortable);
+        QVERIFY(ts.texture.pointerGlow);
+        QCOMPARE(ts.texture.cornerRadius, 0);
+        QCOMPARE(ts.tabBarStyle, TabBarStyle::Underline);
+
+        auto style = std::make_unique<KuteStyle>();
+        style->setTextureSettings(ts.texture);
+        style->setDisplayDensity(ts.displayDensity);
+        style->setTabBarStyle(ts.tabBarStyle);
+
+        // Verify 40px tablet-friendly hit targets & 22px indicators under Comfortable default
+        QStyleOptionButton btnOpt;
+        btnOpt.text = QStringLiteral("Tile");
+        QCOMPARE(style->sizeFromContents(QStyle::CT_PushButton, &btnOpt, QSize(40, 16), nullptr).height(), 40);
+        QCOMPARE(style->pixelMetric(QStyle::PM_IndicatorWidth, nullptr, nullptr), 22);
+
+        // 2. Verify springReboundCurve boundaries & tactile elasticity
+        QCOMPARE(KuteAnimator::springReboundCurve(0.0), 0.0);
+        QCOMPARE(KuteAnimator::springReboundCurve(1.0), 1.0);
+        qreal peak = 0.0;
+        for (int i = 1; i < 40; ++i) {
+            peak = qMax(peak, KuteAnimator::springReboundCurve(qreal(i) / 40.0));
+        }
+        QVERIFY(peak > 1.0); // Crisp subtle spring rebound overshoot before settling at 1.0
+
+        // 3. Verify area-aware 3D tilt transform geometry
+        const QRectF tileRect(100.0, 100.0, 140.0, 96.0);
+        const QTransform centerXf = KuteAnimator::areaAwareTiltTransform(tileRect, QPointF(0.0, 0.0), 1.0);
+        const QTransform leftXf   = KuteAnimator::areaAwareTiltTransform(tileRect, QPointF(-0.85, 0.0), 1.0);
+        const QTransform rightXf  = KuteAnimator::areaAwareTiltTransform(tileRect, QPointF(0.85, 0.0), 1.0);
+        const QTransform topXf    = KuteAnimator::areaAwareTiltTransform(tileRect, QPointF(0.0, -0.85), 1.0);
+        const QTransform bottomXf = KuteAnimator::areaAwareTiltTransform(tileRect, QPointF(0.0, 0.85), 1.0);
+
+        // Center press is pure symmetric scale (no perspective m13/m23)
+        QVERIFY(qFuzzyIsNull(centerXf.m13()));
+        QVERIFY(qFuzzyIsNull(centerXf.m23()));
+        QVERIFY(centerXf.m11() < 0.98);
+
+        // Left vs Right edge presses produce opposite perspective Y-tilts
+        QVERIFY(!qFuzzyIsNull(leftXf.m13()));
+        QVERIFY(leftXf.m13() * rightXf.m13() < 0.0);
+
+        // Top vs Bottom edge presses produce opposite perspective X-tilts
+        QVERIFY(!qFuzzyIsNull(topXf.m23()));
+        QVERIFY(topXf.m23() * bottomXf.m23() < 0.0);
+
+        // 4. Verify pointer tracking + press anchor recording on a real QPushButton
+        QPushButton btn(QStringLiteral("Tile"));
+        btn.resize(140, 96);
+        style->polish(&btn);
+        QMouseEvent pressEv(QEvent::MouseButtonPress, QPointF(126.0, 14.0), QPointF(126.0, 14.0),
+                            Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(&btn, &pressEv);
+        QHoverEvent hoverEv(QEvent::HoverMove, QPointF(110.0, 22.0), QPointF(110.0, 22.0), QPointF(0.0, 0.0));
+        QCoreApplication::sendEvent(&btn, &hoverEv);
+
+        // 5. Render 0.4.1 Tablet Tile Physics & Pointer-Follow Showcase if KUTE_PREVIEW_041_OUT is set
+        const QString outPath = qEnvironmentVariable("KUTE_PREVIEW_041_OUT");
+        if (!outPath.isEmpty()) {
+            const auto pitchOpt = KdeColorScheme::loadPalette(QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KutePitchBlack.colors"));
+            const auto darkOpt  = KdeColorScheme::loadPalette(QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors"));
+            const auto lightOpt = KdeColorScheme::loadPalette(QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteLight.colors"));
+            QVERIFY(pitchOpt.has_value());
+            QVERIFY(darkOpt.has_value());
+            QVERIFY(lightOpt.has_value());
+
+            QImage canvas(1140, 520, QImage::Format_ARGB32_Premultiplied);
+            canvas.fill(QColor(22, 24, 28));
+            QPainter p(&canvas);
+            p.setRenderHint(QPainter::Antialiasing, true);
+            p.setRenderHint(QPainter::TextAntialiasing, true);
+
+            auto paintPanel = [&](int x, const QPalette &pal, const QString &title) {
+                const QRect panelRect(x, 16, 356, 488);
+                p.fillRect(panelRect, pal.color(QPalette::Window));
+                p.setPen(QPen(pal.color(QPalette::Highlight), 2.0));
+                p.setBrush(Qt::NoBrush);
+                p.drawRect(panelRect.adjusted(1, 1, -1, -1));
+
+                QFont titleF = p.font();
+                titleF.setPointSize(14);
+                titleF.setWeight(QFont::Light);
+                p.setFont(titleF);
+                p.setPen(pal.color(QPalette::WindowText));
+                p.drawText(QRect(x + 18, 28, 320, 28), Qt::AlignVCenter | Qt::AlignLeft, title);
+
+                QFont secF = p.font();
+                secF.setPointSize(8);
+                secF.setWeight(QFont::DemiBold);
+                p.setFont(secF);
+                QColor muted = pal.color(QPalette::WindowText);
+                muted.setAlphaF(0.62);
+                p.setPen(muted);
+                p.drawText(QRect(x + 18, 62, 320, 16), Qt::AlignVCenter | Qt::AlignLeft,
+                           QStringLiteral("POINTER-FOLLOWING TILES (TOUCHPAD HOVER)"));
+
+                QFont bodyF = p.font();
+                bodyF.setPointSize(10);
+                bodyF.setWeight(QFont::Medium);
+                p.setFont(bodyF);
+
+                // Row 1: Two adjacent tiles with pointer hovering near the right edge of Tile 1
+                // Use real QPushButtons polished by KuteStyle so m_animator has exact live pointer pos
+                QPushButton tileA, tileB;
+                tileA.resize(154, 78);
+                tileB.resize(154, 78);
+                style->polish(&tileA);
+                style->polish(&tileB);
+
+                // Pointer at (134, 24) inside tileA (near top-right edge) -> lights up surface + 2px border
+                QHoverEvent ha(QEvent::HoverMove, QPointF(134.0, 24.0), QPointF(134.0, 24.0), QPointF(0.0, 0.0));
+                QCoreApplication::sendEvent(&tileA, &ha);
+
+                auto drawLiveTile = [&](const QRect &r, QPushButton *w, const QString &lbl, QStyle::State st,
+                                        QStyleOptionButton::ButtonFeatures feat = QStyleOptionButton::None) {
+                    QStyleOptionButton bo;
+                    bo.palette = pal;
+                    bo.rect = QRect(0, 0, r.width(), r.height());
+                    bo.text = lbl;
+                    bo.state = QStyle::State_Enabled | QStyle::State_Active | st;
+                    bo.features = feat;
+                    p.save();
+                    p.translate(r.topLeft());
+                    style->drawPrimitive(QStyle::PE_PanelButtonCommand, &bo, &p, w);
+                    style->drawControl(QStyle::CE_PushButtonLabel, &bo, &p, w);
+                    p.restore();
+                };
+
+                drawLiveTile(QRect(x + 18, 84, 154, 78), &tileA, QStringLiteral("Hover Tile"),
+                             QStyle::State_Raised | QStyle::State_MouseOver);
+                drawLiveTile(QRect(x + 184, 84, 154, 78), &tileB, QStringLiteral("Idle Tile"),
+                             QStyle::State_Raised);
+
+                // Subtle cursor dot showing where pointer is over Hover Tile
+                p.save();
+                p.setPen(QPen(pal.color(QPalette::Highlight), 1.5));
+                p.setBrush(Qt::white);
+                p.drawEllipse(QPointF(x + 18 + 134, 84 + 24), 4.0, 4.0);
+                p.restore();
+
+                // Section 2: Area-Aware Spring Press (Center vs Left-Edge vs Corner)
+                p.setFont(secF);
+                p.setPen(muted);
+                p.drawText(QRect(x + 18, 178, 320, 16), Qt::AlignVCenter | Qt::AlignLeft,
+                           QStringLiteral("AREA-AWARE SPRING PRESS (3D TILT + SINK)"));
+                p.setFont(bodyF);
+
+                QPushButton pressCenter, pressLeft, pressCorner;
+                pressCenter.resize(100, 74);
+                pressLeft.resize(100, 74);
+                pressCorner.resize(100, 74);
+                style->polish(&pressCenter);
+                style->polish(&pressLeft);
+                style->polish(&pressCorner);
+
+                QMouseEvent evC(QEvent::MouseButtonPress, QPointF(50.0, 37.0), QPointF(50.0, 37.0),
+                                Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+                QMouseEvent evL(QEvent::MouseButtonPress, QPointF(8.0, 37.0), QPointF(8.0, 37.0),
+                                Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+                QMouseEvent evR(QEvent::MouseButtonPress, QPointF(92.0, 10.0), QPointF(92.0, 10.0),
+                                Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+                QCoreApplication::sendEvent(&pressCenter, &evC);
+                QCoreApplication::sendEvent(&pressLeft, &evL);
+                QCoreApplication::sendEvent(&pressCorner, &evR);
+
+                drawLiveTile(QRect(x + 18, 200, 100, 74), &pressCenter, QStringLiteral("Center"),
+                             QStyle::State_Sunken);
+                drawLiveTile(QRect(x + 128, 200, 100, 74), &pressLeft, QStringLiteral("Left Edge"),
+                             QStyle::State_Sunken);
+                drawLiveTile(QRect(x + 238, 200, 100, 74), &pressCorner, QStringLiteral("Top-Right"),
+                             QStyle::State_Sunken);
+
+                // Section 3: Tablet-Touchpad Comfortable Controls (40px height, 22px checks)
+                p.setFont(secF);
+                p.setPen(muted);
+                p.drawText(QRect(x + 18, 290, 320, 16), Qt::AlignVCenter | Qt::AlignLeft,
+                           QStringLiteral("TABLET-TOUCHPAD 40PX TARGETS"));
+                p.setFont(bodyF);
+
+                // Pivot tabs (40px tall)
+                const QStringList tabs = { QStringLiteral("TILES"), QStringLiteral("GESTURES"), QStringLiteral("FONT") };
+                int tx = x + 18;
+                for (int i = 0; i < tabs.size(); ++i) {
+                    QStyleOptionTab tabOpt;
+                    tabOpt.palette = pal;
+                    tabOpt.rect = QRect(tx, 310, 98, 40);
+                    tabOpt.text = tabs[i];
+                    tabOpt.state = QStyle::State_Enabled | QStyle::State_Active;
+                    if (i == 0) tabOpt.state |= QStyle::State_Selected;
+                    style->drawControl(QStyle::CE_TabBarTabShape, &tabOpt, &p, nullptr);
+                    style->drawControl(QStyle::CE_TabBarTabLabel, &tabOpt, &p, nullptr);
+                    tx += 104;
+                }
+
+                // 40px focused input
+                QStyleOptionFrame fo;
+                fo.palette = pal;
+                fo.rect = QRect(x + 18, 362, 320, 40);
+                fo.lineWidth = 1;
+                fo.state = QStyle::State_Enabled | QStyle::State_Active | QStyle::State_HasFocus;
+                style->drawPrimitive(QStyle::PE_PanelLineEdit, &fo, &p, nullptr);
+                p.setPen(pal.color(QPalette::Text));
+                p.drawText(fo.rect.adjusted(12, 0, -12, 0), Qt::AlignVCenter | Qt::AlignLeft,
+                           QStringLiteral("Touchpad-ready 40px input"));
+
+                // 22x22 checkbox + radio
+                QStyleOptionButton co;
+                co.palette = pal;
+                co.rect = QRect(x + 18, 418, 22, 22);
+                co.state = QStyle::State_Enabled | QStyle::State_Active | QStyle::State_On;
+                style->drawPrimitive(QStyle::PE_IndicatorCheckBox, &co, &p, nullptr);
+                p.setPen(pal.color(QPalette::WindowText));
+                p.drawText(QRect(x + 48, 416, 130, 26), Qt::AlignVCenter | Qt::AlignLeft, QStringLiteral("Pointer Follow"));
+
+                QStyleOptionButton ro;
+                ro.palette = pal;
+                ro.rect = QRect(x + 182, 418, 22, 22);
+                ro.state = QStyle::State_Enabled | QStyle::State_Active | QStyle::State_On;
+                style->drawPrimitive(QStyle::PE_IndicatorRadioButton, &ro, &p, nullptr);
+                p.setPen(pal.color(QPalette::WindowText));
+                p.drawText(QRect(x + 212, 416, 130, 26), Qt::AlignVCenter | Qt::AlignLeft, QStringLiteral("Spring Tilt"));
+
+                // Footer
+                QFont footF = p.font();
+                footF.setPointSize(9);
+                footF.setWeight(QFont::Normal);
+                p.setFont(footF);
+                p.setPen(muted);
+                p.drawText(QRect(x + 18, 458, 320, 30), Qt::AlignVCenter | Qt::AlignLeft,
+                           QStringLiteral("Kute 0.4.1 • 40px tablet grid • Pointer glow • Spring tilt"));
             };
 
             paintPanel(20, *pitchOpt, QStringLiteral("Kute Pitch Black (OLED)"));
