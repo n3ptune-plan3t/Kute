@@ -96,8 +96,8 @@ struct TextureProfile {
 };
 
 struct TextureSettings {
-    // Global default texture profile
-    TextureType type = TextureType::PaperGrain;
+    // Global default texture profile (0.4.0 Swiss Flat: flat monochrome surfaces by default; textures opt-in)
+    TextureType type = TextureType::None;
     QString customImagePath;
     TextureTiling tiling = TextureTiling::Tile;
     TextureBlend blend = TextureBlend::SoftLight;
@@ -108,15 +108,15 @@ struct TextureSettings {
     QMap<unsigned int, TextureProfile> surfaceOverrides;
 
     unsigned int surfaceMask = SurfaceWindow | SurfaceControls | SurfaceMenus | SurfaceToolbars;
-    int cornerRadius = 6;
-    int scrollbarRadius = 6;
-    qreal borderContrast = 1.0;
-    qreal sheenStrength = 0.06;
-    qreal surfaceTintStrength = 0.035;                    // 0.0..0.12 subtle accent tint on base surfaces (Kute HIG)
-    bool wellInnerShadows = true;                         // Sunken surface wells with soft top inner edge + hairline (Kute HIG)
-    bool pointerGlow = true;                              // Pointer-lit hover highlight on sculpted controls (Kute HIG)
-    GradientFillMode gradientMode = GradientFillMode::Vertical;
-    qreal gradientStrength = 0.06;
+    int cornerRadius = 0;                                 // 0 (Swiss Flat sharp) .. 14 (rounded)
+    int scrollbarRadius = 0;                              // 0 (Swiss Flat sharp) .. 10 (pill)
+    qreal borderContrast = 1.15;                          // Crisp structural border contrast
+    qreal sheenStrength = 0.0;                            // Off in Swiss Flat
+    qreal surfaceTintStrength = 0.0;                      // 0.0 monochrome canvas; vivid accent reserved for active/selected states
+    bool wellInnerShadows = false;                        // Off in Swiss Flat
+    bool pointerGlow = false;                             // Off in Swiss Flat
+    GradientFillMode gradientMode = GradientFillMode::None;
+    qreal gradientStrength = 0.0;
     SeasonalEffect seasonalEffect = SeasonalEffect::None; // Opt-in zero-idle-cost edge frost & snow cap
     qreal seasonalIntensity = 0.70;                       // 0.20..1.20 seasonal frost strength multiplier
     bool seasonalSnowCap = true;                          // Wavy snow drift rim along top edges
@@ -204,7 +204,7 @@ struct ThemeSettings {
     bool hoverEffect = true;
     bool preventUnfocusedWheelScroll = true;
     DisplayDensity displayDensity = DisplayDensity::Default;
-    TabBarStyle tabBarStyle = TabBarStyle::Card;
+    TabBarStyle tabBarStyle = TabBarStyle::Underline;
     bool reducedMotion = false;
     bool highContrast = false;
     QStringList styleSheets;
@@ -228,7 +228,7 @@ public:
     static QString kdeGlobalsFile();
     static QString fontconfigFile();
     static QString generateFontconfigXml(const ThemeSettings &settings);
-    static bool syncFontconfig(const ThemeSettings &settings);
+    static bool syncFontconfig(const ThemeSettings &settings, bool force = false, bool refreshCache = true);
     static QString resolvePath(const QString &path);
 
     static QStringList colorSchemeSearchPaths();

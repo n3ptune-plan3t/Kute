@@ -4,6 +4,8 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QProcess>
+#include <QSaveFile>
 #include <QRegularExpression>
 #include <QSettings>
 #include <QStandardPaths>
@@ -714,7 +716,7 @@ QString Config::generateFontconfigXml(const ThemeSettings &s)
     return xml;
 }
 
-bool Config::syncFontconfig(const ThemeSettings &s)
+bool Config::syncFontconfig(const ThemeSettings &s, bool force, bool refreshCache)
 {
     const QString path = fontconfigFile();
     const QString legacyPath = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
@@ -727,7 +729,7 @@ bool Config::syncFontconfig(const ThemeSettings &s)
         return QString::fromUtf8(f.read(512)).contains(QStringLiteral("Managed by Kute"));
     };
 
-    if (!s.syncFontconfig) {
+    if (!s.syncFontconfig && !force) {
         if (QFile::exists(legacyPath) && isKuteManaged(legacyPath)) {
             QFile::remove(legacyPath);
         }
@@ -740,15 +742,24 @@ bool Config::syncFontconfig(const ThemeSettings &s)
     if (!QDir().mkpath(fi.absolutePath())) {
         return false;
     }
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+    QSaveFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
         return false;
     }
     const QByteArray data = generateFontconfigXml(s).toUtf8();
-    const bool ok = (f.write(data) == data.size());
-    f.close();
+    if (f.write(data) != data.size()) {
+        f.cancelWriting();
+        return false;
+    }
+    const bool ok = f.commit();
     if (ok && QFile::exists(legacyPath) && isKuteManaged(legacyPath)) {
         QFile::remove(legacyPath);
+    }
+    if (ok && refreshCache) {
+        const QString fcCache = QStandardPaths::findExecutable(QStringLiteral("fc-cache"));
+        if (!fcCache.isEmpty()) {
+            QProcess::startDetached(fcCache, {QStringLiteral("-f")});
+        }
     }
     return ok;
 }

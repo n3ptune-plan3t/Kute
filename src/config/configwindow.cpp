@@ -524,9 +524,25 @@ QWidget *ConfigWindow::buildFontsIconsTab()
         QStringLiteral("Lift Regular (400) to Medium (500) for general font (fractional scaling)"), fcBox);
     fcForm->addRow(m_fontLiftMediumCheck);
 
+    auto *fcWriteRow = new QHBoxLayout();
     m_syncFontconfigCheck = new QCheckBox(
-        QStringLiteral("Replace ~/.config/fontconfig/fonts.conf on Apply"), fcBox);
-    fcForm->addRow(m_syncFontconfigCheck);
+        QStringLiteral("Write ~/.config/fontconfig/fonts.conf on Apply"), fcBox);
+    auto *writeFcNowBtn = new QPushButton(QStringLiteral("Write Fontconfig Now"), fcBox);
+    connect(writeFcNowBtn, &QPushButton::clicked, this, [this]() {
+        ThemeSettings s = collectFromUi();
+        s.syncFontconfig = true;
+        m_syncFontconfigCheck->setChecked(true);
+        const bool ok = Config::syncFontconfig(s, true, true);
+        if (statusBar()) {
+            statusBar()->showMessage(
+                ok ? QStringLiteral("Wrote %1 and refreshed fc-cache.").arg(Config::fontconfigFile())
+                   : QStringLiteral("Failed to write %1.").arg(Config::fontconfigFile()),
+                4500);
+        }
+    });
+    fcWriteRow->addWidget(m_syncFontconfigCheck, 1);
+    fcWriteRow->addWidget(writeFcNowBtn);
+    fcForm->addRow(fcWriteRow);
 
     form->addRow(fcBox);
 

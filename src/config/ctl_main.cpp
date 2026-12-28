@@ -31,7 +31,8 @@ static void printUsage(QTextStream &out)
         << "  kute-ctl generate-scheme --name <Name> --bg <#RRGGBB> --fg <#RRGGBB> --accent <#RRGGBB> [--view <#RRGGBB>] [--button <#RRGGBB>] [--out <file.colors>] [--apply]\n"
         << "  kute-ctl generate-scheme --from-json <palette.json> [--name <Name>] [--out <file.colors>] [--apply]\n"
         << "  kute-ctl sync-kde\n"
-        << "  kute-ctl sync-gtk [--force]\n";
+        << "  kute-ctl sync-gtk [--force]\n"
+        << "  kute-ctl sync-fontconfig [--force]\n";
 }
 
 static QString findSchemeByFileName(const QString &fileName)
@@ -540,6 +541,19 @@ int main(int argc, char *argv[])
             out << "Applied generated scheme: " << spec.name << "\n";
         }
         return 0;
+    }
+
+    if (cmd == QStringLiteral("sync-fontconfig")) {
+        ThemeSettings s = Config::load();
+        const bool force = args.contains(QStringLiteral("--force"));
+        if (!s.syncFontconfig && !force) {
+            out << "Fontconfig sync is disabled. Enable sync_fontconfig=true or pass --force.\n";
+            return 0;
+        }
+        const bool ok = Config::syncFontconfig(s, force, true);
+        out << (ok ? (QStringLiteral("Wrote ") + Config::fontconfigFile() + QStringLiteral(" and triggered fc-cache -f\n"))
+                   : (QStringLiteral("Failed to write ") + Config::fontconfigFile() + QStringLiteral("\n")));
+        return ok ? 0 : 1;
     }
 
     if (cmd == QStringLiteral("sync-gtk")) {

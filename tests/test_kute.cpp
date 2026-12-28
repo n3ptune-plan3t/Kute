@@ -1146,11 +1146,11 @@ private slots:
 
     void testKuteHigSurfaceTiersAndCriticallyDampedAnimator()
     {
-        // 1. Verify defaults
+        // 1. Verify 0.4.0 Swiss Flat defaults (pure monochrome canvas, zero sheen/shadows/glow)
         const TextureSettings defaults;
-        QCOMPARE(defaults.surfaceTintStrength, 0.035);
-        QVERIFY(defaults.wellInnerShadows);
-        QVERIFY(defaults.pointerGlow);
+        QCOMPARE(defaults.surfaceTintStrength, 0.0);
+        QVERIFY(!defaults.wellInnerShadows);
+        QVERIFY(!defaults.pointerGlow);
 
         // 2. Verify critically damped spring curve monotonicity & zero overshoot
         QCOMPARE(KuteAnimator::criticallyDampedCurve(0.0), 0.0);
@@ -1728,6 +1728,230 @@ private slots:
             paintBar(68, *darkOpt, QStringLiteral("Kute Dark CSD — Maximized (Restore)"), true, true, 1);
             paintBar(120, *lightOpt, QStringLiteral("Kute Light CSD — Active (Max Hover)"), true, false, 1);
             paintBar(172, *lightOpt, QStringLiteral("Kute Light CSD — Inactive"), false, false, -1);
+
+            QVERIFY(canvas.save(outPath));
+        }
+    }
+
+    void testV040SwissFlatPivotAndFontconfigWrite()
+    {
+        // 1. Verify 0.4.0 Swiss Flat defaults
+        const ThemeSettings ts;
+        QCOMPARE(ts.texture.type, TextureType::None);
+        QCOMPARE(ts.texture.cornerRadius, 0);
+        QCOMPARE(ts.texture.scrollbarRadius, 0);
+        QCOMPARE(ts.texture.borderContrast, 1.15);
+        QCOMPARE(ts.texture.sheenStrength, 0.0);
+        QCOMPARE(ts.texture.surfaceTintStrength, 0.0);
+        QVERIFY(!ts.texture.wellInnerShadows);
+        QVERIFY(!ts.texture.pointerGlow);
+        QCOMPARE(ts.texture.gradientMode, GradientFillMode::None);
+        QCOMPARE(ts.texture.gradientStrength, 0.0);
+        QCOMPARE(ts.tabBarStyle, TabBarStyle::Underline);
+
+        // 2. Verify KutePitchBlack.colors loads with true OLED #000000 and high contrast
+        const QString pitchPath = QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KutePitchBlack.colors");
+        const auto pitchOpt = KdeColorScheme::loadPalette(pitchPath);
+        QVERIFY(pitchOpt.has_value());
+        const QPalette pitchPal = *pitchOpt;
+        QCOMPARE(pitchPal.color(QPalette::Window), QColor(0, 0, 0));
+        QVERIFY(contrastRatio(pitchPal.color(QPalette::WindowText),
+                                           pitchPal.color(QPalette::Window)) >= 15.0);
+
+        // 3. Verify atomic Fontconfig write via Config::syncFontconfig(s, force, refreshCache=false)
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QByteArray oldXdg = qgetenv("XDG_CONFIG_HOME");
+        qputenv("XDG_CONFIG_HOME", tmp.path().toUtf8());
+
+        ThemeSettings fcSettings;
+        fcSettings.generalFont = QStringLiteral("Calma Sans,10,-1,5,500,0,0,0,0,0");
+        fcSettings.fontLiftRegularToMedium = true;
+        fcSettings.fontSubpixelRgb = QStringLiteral("none");
+        fcSettings.fontHinting = QStringLiteral("hintslight");
+        fcSettings.syncFontconfig = false;
+
+        // Without force, syncFontconfig=false does not write
+        QVERIFY(Config::syncFontconfig(fcSettings, false, false));
+        QVERIFY(!QFileInfo::exists(Config::fontconfigFile()));
+
+        // With force=true (used by "Write Fontconfig Now" button and `kute-ctl sync-fontconfig --force`),
+        // writes atomically via QSaveFile
+        QVERIFY(Config::syncFontconfig(fcSettings, true, false));
+        QVERIFY(QFileInfo::exists(Config::fontconfigFile()));
+
+        QFile written(Config::fontconfigFile());
+        QVERIFY(written.open(QIODevice::ReadOnly | QIODevice::Text));
+        const QString xml = QString::fromUtf8(written.readAll());
+        QVERIFY(xml.contains(QStringLiteral("<rejectfont>")));
+        QVERIFY(xml.contains(QStringLiteral("*/CalmaSans-Regular.ttf")));
+        QVERIFY(xml.contains(QStringLiteral("<const>lcdnone</const>")));
+        QVERIFY(!xml.contains(QStringLiteral("name=\"dpi\"")));
+
+        if (oldXdg.isEmpty()) {
+            qunsetenv("XDG_CONFIG_HOME");
+        } else {
+            qputenv("XDG_CONFIG_HOME", oldXdg);
+        }
+
+        // 4. Render 0.4.0 Swiss Flat 3-panel showcase if KUTE_PREVIEW_040_OUT is set
+        const QString outPath = qEnvironmentVariable("KUTE_PREVIEW_040_OUT");
+        if (!outPath.isEmpty()) {
+            const auto darkOpt = KdeColorScheme::loadPalette(QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteDark.colors"));
+            const auto lightOpt = KdeColorScheme::loadPalette(QStringLiteral(KUTE_SOURCE_DIR "/data/colors/KuteLight.colors"));
+            QVERIFY(darkOpt.has_value());
+            QVERIFY(lightOpt.has_value());
+
+            QImage canvas(1140, 480, QImage::Format_ARGB32_Premultiplied);
+            canvas.fill(QColor(22, 24, 28));
+            QPainter p(&canvas);
+            p.setRenderHint(QPainter::Antialiasing, true);
+            p.setRenderHint(QPainter::TextAntialiasing, true);
+
+            auto style = std::make_unique<KuteStyle>();
+            style->setTextureSettings(ts.texture);
+            style->setTabBarStyle(TabBarStyle::Underline);
+
+            auto paintPanel = [&](int x, const QPalette &pal, const QString &title) {
+                const QRect panelRect(x, 16, 356, 448);
+
+                // Sharp 2px vivid accent active window frame
+                p.fillRect(panelRect, pal.color(QPalette::Window));
+                p.setPen(QPen(pal.color(QPalette::Highlight), 2.0));
+                p.setBrush(Qt::NoBrush);
+                p.drawRect(panelRect.adjusted(1, 1, -1, -1));
+
+                // Title header (Swiss typographic hierarchy)
+                QFont titleF = p.font();
+                titleF.setPointSize(14);
+                titleF.setWeight(QFont::Light);
+                p.setFont(titleF);
+                p.setPen(pal.color(QPalette::WindowText));
+                p.drawText(QRect(x + 18, 28, 320, 28), Qt::AlignVCenter | Qt::AlignLeft, title);
+
+                QFont bodyF = p.font();
+                bodyF.setPointSize(10);
+                bodyF.setWeight(QFont::Medium);
+                p.setFont(bodyF);
+
+                // Pivot-style tabs (active crisp + underline, inactive dimmed)
+                const QStringList tabs = { QStringLiteral("SYSTEM"), QStringLiteral("DISPLAY"), QStringLiteral("FONTS") };
+                int tx = x + 18;
+                for (int i = 0; i < tabs.size(); ++i) {
+                    QStyleOptionTab tabOpt;
+                    tabOpt.palette = pal;
+                    tabOpt.rect = QRect(tx, 66, 94, 34);
+                    tabOpt.text = tabs[i];
+                    tabOpt.state = QStyle::State_Enabled | QStyle::State_Active;
+                    if (i == 0) tabOpt.state |= QStyle::State_Selected;
+                    style->drawControl(QStyle::CE_TabBarTabShape, &tabOpt, &p, nullptr);
+                    style->drawControl(QStyle::CE_TabBarTabLabel, &tabOpt, &p, nullptr);
+                    tx += 100;
+                }
+
+                // GroupBox with top hairline rule
+                QStyleOptionGroupBox gbOpt;
+                gbOpt.palette = pal;
+                gbOpt.rect = QRect(x + 18, 114, 320, 14);
+                gbOpt.state = QStyle::State_Enabled | QStyle::State_Active;
+                style->drawPrimitive(QStyle::PE_FrameGroupBox, &gbOpt, &p, nullptr);
+
+                // 3 Buttons: Idle 2px border, Pressed accent inversion, Primary CTA
+                auto drawBtn = [&](const QRect &r, const QString &lbl, QStyle::State st, QStyleOptionButton::ButtonFeatures feat) {
+                    QStyleOptionButton bo;
+                    bo.palette = pal;
+                    bo.rect = r;
+                    bo.text = lbl;
+                    bo.state = QStyle::State_Enabled | QStyle::State_Active | st;
+                    bo.features = feat;
+                    style->drawPrimitive(QStyle::PE_PanelButtonCommand, &bo, &p, nullptr);
+                    style->drawControl(QStyle::CE_PushButtonLabel, &bo, &p, nullptr);
+                };
+                drawBtn(QRect(x + 18, 134, 98, 36), QStringLiteral("Action"), QStyle::State_Raised, QStyleOptionButton::None);
+                drawBtn(QRect(x + 126, 134, 98, 36), QStringLiteral("Pressed"), QStyle::State_Sunken, QStyleOptionButton::None);
+                drawBtn(QRect(x + 234, 134, 104, 36), QStringLiteral("Apply"), QStyle::State_Raised, QStyleOptionButton::DefaultButton);
+
+                // Line edits: Idle + Focused (solid 2px accent border)
+                auto drawInput = [&](const QRect &r, const QString &txt, bool focused) {
+                    QStyleOptionFrame fo;
+                    fo.palette = pal;
+                    fo.rect = r;
+                    fo.lineWidth = 1;
+                    fo.state = QStyle::State_Enabled | QStyle::State_Active | (focused ? QStyle::State_HasFocus : QStyle::State_None);
+                    style->drawPrimitive(QStyle::PE_PanelLineEdit, &fo, &p, nullptr);
+                    p.setPen(pal.color(QPalette::Text));
+                    p.drawText(r.adjusted(10, 0, -10, 0), Qt::AlignVCenter | Qt::AlignLeft, txt);
+                };
+                drawInput(QRect(x + 18, 186, 320, 36), QStringLiteral("Search settings..."), false);
+                drawInput(QRect(x + 18, 234, 320, 36), QStringLiteral("Calma Sans — Focused"), true);
+
+                // Checkboxes + Radios
+                auto drawCheck = [&](int cx, int cy, bool on, const QString &lbl) {
+                    QStyleOptionButton co;
+                    co.palette = pal;
+                    co.rect = QRect(cx, cy, 18, 18);
+                    co.state = QStyle::State_Enabled | QStyle::State_Active | (on ? QStyle::State_On : QStyle::State_Off);
+                    style->drawPrimitive(QStyle::PE_IndicatorCheckBox, &co, &p, nullptr);
+                    p.setPen(pal.color(QPalette::WindowText));
+                    p.drawText(QRect(cx + 26, cy - 2, 130, 22), Qt::AlignVCenter | Qt::AlignLeft, lbl);
+                };
+                drawCheck(x + 18, 288, true, QStringLiteral("Sync Fontconfig"));
+                drawCheck(x + 182, 288, false, QStringLiteral("Wayland Blur"));
+
+                auto drawRadio = [&](int cx, int cy, bool on, const QString &lbl) {
+                    QStyleOptionButton ro;
+                    ro.palette = pal;
+                    ro.rect = QRect(cx, cy, 18, 18);
+                    ro.state = QStyle::State_Enabled | QStyle::State_Active | (on ? QStyle::State_On : QStyle::State_Off);
+                    style->drawPrimitive(QStyle::PE_IndicatorRadioButton, &ro, &p, nullptr);
+                    p.setPen(pal.color(QPalette::WindowText));
+                    p.drawText(QRect(cx + 26, cy - 2, 130, 22), Qt::AlignVCenter | Qt::AlignLeft, lbl);
+                };
+                drawRadio(x + 18, 322, true, QStringLiteral("Swiss Flat (0px)"));
+                drawRadio(x + 182, 322, false, QStringLiteral("Rounded"));
+
+                // Progress bar
+                QStyleOptionProgressBar pbo;
+                pbo.palette = pal;
+                pbo.rect = QRect(x + 18, 364, 300, 14);
+                pbo.minimum = 0;
+                pbo.maximum = 100;
+                pbo.progress = 68;
+                pbo.state = QStyle::State_Enabled | QStyle::State_Active | QStyle::State_Horizontal;
+                style->drawControl(QStyle::CE_ProgressBarGroove, &pbo, &p, nullptr);
+                style->drawControl(QStyle::CE_ProgressBarContents, &pbo, &p, nullptr);
+
+                // Sharp 0px scrollbar on right edge
+                QStyleOptionSlider sbo;
+                sbo.palette = pal;
+                sbo.rect = QRect(0, 0, 12, 86);
+                sbo.orientation = Qt::Vertical;
+                sbo.minimum = 0;
+                sbo.maximum = 100;
+                sbo.pageStep = 35;
+                sbo.sliderPosition = 20;
+                sbo.state = QStyle::State_Enabled | QStyle::State_Active;
+                sbo.subControls = QStyle::SC_ScrollBarGroove | QStyle::SC_ScrollBarSlider;
+                p.save();
+                p.translate(x + 332, 358);
+                style->drawComplexControl(QStyle::CC_ScrollBar, &sbo, &p, nullptr);
+                p.restore();
+
+                // Footer label
+                QFont footF = p.font();
+                footF.setPointSize(9);
+                footF.setWeight(QFont::Normal);
+                p.setFont(footF);
+                QColor muted = pal.color(QPalette::WindowText);
+                muted.setAlphaF(0.60);
+                p.setPen(muted);
+                p.drawText(QRect(x + 18, 404, 300, 36), Qt::AlignVCenter | Qt::AlignLeft,
+                           QStringLiteral("Kute 0.4.0 • 0px grid • 2px borders • Pivot tabs"));
+            };
+
+            paintPanel(20, *pitchOpt, QStringLiteral("Kute Pitch Black (OLED)"));
+            paintPanel(392, *darkOpt, QStringLiteral("Kute Dark"));
+            paintPanel(764, *lightOpt, QStringLiteral("Kute Light"));
 
             QVERIFY(canvas.save(outPath));
         }

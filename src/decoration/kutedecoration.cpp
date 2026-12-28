@@ -273,10 +273,11 @@ void KuteWaylandDecoration::paint(QPaintDevice *device)
         p.restore();
     }
 
-    // Crisp hairline separator below titlebar & accent-tinted outer border
-    QColor borderCol = active ? mixColor(fg, accent, 0.20) : fg;
-    borderCol.setAlphaF(active ? (isDark ? 0.26 : 0.18) : 0.12);
-    p.setPen(QPen(borderCol, hairline));
+    // Swiss Flat: crisp 2px vivid accent outer border when active (or hairline in rounded mode)
+    const bool sharpFlat = (radius <= 0.5);
+    QColor borderCol = active ? (sharpFlat ? accent : mixColor(fg, accent, 0.20)) : fg;
+    borderCol.setAlphaF(active ? (sharpFlat ? 0.90 : (isDark ? 0.26 : 0.18)) : 0.16);
+    p.setPen(QPen(borderCol, (active && sharpFlat) ? (hairline * 2.0) : hairline));
     p.setBrush(Qt::NoBrush);
     if (!maxState) {
         p.drawPath(framePath);

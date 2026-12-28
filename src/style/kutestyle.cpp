@@ -505,6 +505,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
     const bool isDark = pal.color(QPalette::Window).lightnessF() < 0.5;
     const qreal radius = m_texture.settings().cornerRadius;
     const qreal penW = TextureEngine::snappedHairlineWidth(painter, 1.0);
+    const bool isSwissFlat = (radius <= 0.5 && m_texture.settings().sheenStrength <= 0.001 && !m_texture.settings().wellInnerShadows);
 
     switch (element) {
     case PE_Widget: {
@@ -554,7 +555,8 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
                                  ? mix(pal.color(QPalette::Button), pal.color(QPalette::Highlight), 0.14)
                                  : pal.color(QPalette::Button));
         if (isPressed) {
-            fill = primaryProminent ? mix(fill, Qt::black, 0.18) : mix(fill, accentColor(pal), 0.26);
+            fill = primaryProminent ? mix(fill, Qt::black, 0.18)
+                                    : (isSwissFlat ? accentColor(pal) : mix(fill, accentColor(pal), 0.26));
         } else if (isChecked && !primaryProminent) {
             // Distinct checked/toggleable state tint (clearly separated from momentary press/hover)
             fill = mix(fill, accentColor(pal), isDark ? 0.28 : 0.18);
@@ -580,14 +582,18 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         const QBrush fillBrush = enabled ? m_texture.makeGradientBrush(r, fill, isPressed, 1.0) : QBrush(fill);
         const bool wantGlow = enabled && hoverAmt > 0.02 && m_texture.settings().pointerGlow && !m_reducedMotion && !m_texture.highContrast();
         if (!textured && !wantGlow && focusAmt <= 0.15 && m_texture.settings().sheenStrength <= 0.001) {
+            const qreal strokeW = isSwissFlat ? (penW * 2.0) : (focusAmt > 0.2 ? penW * 1.4 : penW);
+            const QColor strokeCol = (isSwissFlat && (isPressed || primaryProminent))
+                                         ? accentColor(pal)
+                                         : (isSwissFlat && hoverAmt > 0.2 ? mix(border, accentColor(pal), 0.55) : border);
             painter->setBrush(fillBrush);
-            painter->setPen(QPen(border, focusAmt > 0.2 ? penW * 1.4 : penW));
+            painter->setPen(QPen(strokeCol, strokeW));
             if (clampedR > 0.0) {
                 painter->drawRoundedRect(r, clampedR, clampedR);
             } else {
-                painter->drawRect(r);
+                painter->drawRect(r.adjusted(0.5, 0.5, -0.5, -0.5));
             }
-            if (!sunken && enabled && isDark && r.height() >= 12.0 && r.width() >= 12.0) {
+            if (!isSwissFlat && !sunken && enabled && isDark && r.height() >= 12.0 && r.width() >= 12.0) {
                 painter->setPen(QPen(QColor(255, 255, 255, 22), penW));
                 const qreal y = r.top() + 1.0;
                 painter->drawLine(QPointF(r.left() + clampedR * 0.6 + 2.0, y), QPointF(r.right() - clampedR * 0.6 - 2.0, y));
@@ -671,12 +677,18 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         const QPainterPath path = roundedRectPath(r, scaledRadius(radius, 1.0));
 
         painter->save();
-        painter->setRenderHint(QPainter::Antialiasing, true);
-        paintFocusHalo(painter, path, pal, focusAmt, penW);
+        painter->setRenderHint(QPainter::Antialiasing, radius > 0.5);
+        if (!isSwissFlat) {
+            paintFocusHalo(painter, path, pal, focusAmt, penW);
+        }
         painter->fillPath(path, fill);
         m_texture.paintSurfaceTexture(painter, r, SurfaceInputs, fill, path, 0.65, widget, &pal);
         paintWellInnerShadow(painter, r, path, isDark, 1.0);
-        painter->setPen(QPen(borderColor(pal, focusAmt, hoverAmt, enabled), focusAmt > 0.2 ? penW * 1.4 : penW));
+        const qreal editPenW = isSwissFlat ? (penW * 2.0) : (focusAmt > 0.2 ? penW * 1.4 : penW);
+        const QColor editBorder = (isSwissFlat && focusAmt > 0.2)
+                                      ? accentColor(pal)
+                                      : borderColor(pal, focusAmt, hoverAmt, enabled);
+        painter->setPen(QPen(editBorder, editPenW));
         painter->drawPath(path);
         m_texture.paintWinterFrostOverlay(painter, r, path, isDark, true, true, false, true);
         painter->restore();
@@ -700,6 +712,14 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
             m_texture.paintSurfaceTexture(painter, r, SurfaceWindow, bg, path, 1.0, widget, &pal);
             paintWellInnerShadow(painter, r, path, isDark, 0.55);
         } else if (element == PE_FrameGroupBox) {
+            if (isSwissFlat) {
+                QColor rule = borderColor(pal, 0.0, 0.0, enabled);
+                rule.setAlphaF(isDark ? 0.28 : 0.20);
+                painter->setPen(QPen(rule, penW));
+                painter->drawLine(QPointF(r.left(), r.top()), QPointF(r.right(), r.top()));
+                painter->restore();
+                return;
+            }
             const QColor baseWin = tintedSurfaceColor(pal.color(QPalette::Window), pal, 1.0);
             const QColor wellBg = mix(baseWin, Qt::black, isDark ? 0.13 : 0.025);
             painter->fillPath(path, wellBg);
@@ -733,8 +753,12 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         painter->setRenderHint(QPainter::Antialiasing, true);
         painter->fillPath(path, m_texture.makeGradientBrush(r, bg, false, 0.35));
         m_texture.paintSurfaceTexture(painter, r, SurfaceMenus, bg, path, 1.1, widget, &pal);
-        paintTopInnerHighlight(painter, r, path, isDark);
-        painter->setPen(QPen(borderColor(pal, 0.0, 0.0, true), penW));
+        if (!isSwissFlat) {
+            paintTopInnerHighlight(painter, r, path, isDark);
+        }
+        painter->setPen(QPen(isSwissFlat ? mix(borderColor(pal, 0.0, 0.0, true), accentColor(pal), 0.35)
+                                         : borderColor(pal, 0.0, 0.0, true),
+                             isSwissFlat ? (penW * 2.0) : penW));
         painter->drawPath(path);
         m_texture.paintWinterFrostOverlay(painter, r, path, isDark, true, true, false, true);
         painter->restore();
@@ -1028,7 +1052,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         m_texture.paintSurfaceTexture(painter, r, SurfaceControls, fill, path, 0.7, widget, &pal);
         m_texture.paintWinterFrostOverlay(painter, r, path, (checked || partial) ? (fill.lightnessF() < 0.5) : isDark, true, true, false, true);
         painter->setPen(QPen((checked || partial) ? acc : borderColor(pal, focused ? 1.0 : 0.0, hoverAmt, enabled),
-                             focused ? penW * 1.4 : penW * 1.1));
+                             isSwissFlat ? (penW * 2.0) : (focused ? penW * 1.4 : penW * 1.1)));
         painter->drawPath(path);
 
         if (checked) {
@@ -1070,7 +1094,7 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
         m_texture.paintWinterFrostOverlay(painter, r, radPath, checked ? (radFill.lightnessF() < 0.5) : isDark, true, true, false, true);
         painter->setBrush(Qt::NoBrush);
         painter->setPen(QPen(checked ? acc : borderColor(pal, focused ? 1.0 : 0.0, hoverAmt, enabled),
-                             focused ? penW * 1.4 : penW * 1.1));
+                             isSwissFlat ? (penW * 2.0) : (focused ? penW * 1.4 : penW * 1.1)));
         painter->drawPath(radPath);
         if (checked) {
             painter->setPen(Qt::NoPen);
@@ -1167,11 +1191,19 @@ void KuteStyle::drawControl(ControlElement element,
     switch (element) {
     case CE_PushButtonLabel: {
         const auto *btn = qstyleoption_cast<const QStyleOptionButton *>(option);
-        if (btn && (btn->features & QStyleOptionButton::DefaultButton)
-            && !(btn->features & QStyleOptionButton::Flat)
-            && (btn->state & State_Enabled)
-            && (btn->state & State_Active)) {
-            // Crisp accent.text_on + contrast-adapted icon on active primary CTA button (Kute HIG)
+        const bool isSwissFlat = (radius <= 0.5
+                                  && m_texture.settings().sheenStrength <= 0.001
+                                  && !m_texture.settings().wellInnerShadows);
+        const bool primaryCta = btn && (btn->features & QStyleOptionButton::DefaultButton)
+                                && !(btn->features & QStyleOptionButton::Flat)
+                                && (btn->state & State_Enabled)
+                                && (btn->state & State_Active);
+        const bool swissPressed = btn && isSwissFlat
+                                  && !(btn->features & QStyleOptionButton::Flat)
+                                  && (btn->state & State_Enabled)
+                                  && (btn->state & State_Sunken);
+        if (primaryCta || swissPressed) {
+            // Crisp accent.text_on + contrast-adapted icon on active primary CTA or Swiss Flat pressed inversion
             QStyleOptionButton copy(*btn);
             copy.palette.setColor(QPalette::ButtonText, pal.color(QPalette::HighlightedText));
             if (!copy.icon.isNull()) {
@@ -1357,6 +1389,20 @@ void KuteStyle::drawControl(ControlElement element,
             modTab.palette.setColor(QPalette::Text, fg);
             QProxyStyle::drawControl(element, &modTab, painter, widget);
             return;
+        }
+        if (tab && m_tabBarStyle == TabBarStyle::Underline) {
+            const bool selected = tab->state & State_Selected;
+            const bool hovered = tab->state & State_MouseOver;
+            if (!selected) {
+                QStyleOptionTab modTab(*tab);
+                QColor fg = pal.color(QPalette::WindowText);
+                fg.setAlphaF(hovered ? 0.78 : 0.46);
+                modTab.palette.setColor(QPalette::WindowText, fg);
+                modTab.palette.setColor(QPalette::ButtonText, fg);
+                modTab.palette.setColor(QPalette::Text, fg);
+                QProxyStyle::drawControl(element, &modTab, painter, widget);
+                return;
+            }
         }
         break;
     }
@@ -1936,12 +1982,17 @@ void KuteStyle::drawComplexControl(ComplexControl control,
             } else {
                 groove.adjust(slim ? 2.5 : 2.0, 3.0, slim ? -2.5 : -2.0, -3.0);
             }
-            const qreal grooveR = qMin(groove.width(), groove.height()) * 0.5;
+            const qreal sbRad = m_texture.settings().scrollbarRadius;
+            const qreal grooveR = (sbRad <= 0.0) ? 0.0 : qMin(sbRad, qMin(groove.width(), groove.height()) * 0.5);
             QColor trackCol = pal.color(QPalette::WindowText);
             trackCol.setAlphaF(trackAlpha);
             painter->setPen(Qt::NoPen);
             painter->setBrush(trackCol);
-            painter->drawRoundedRect(groove, grooveR, grooveR);
+            if (grooveR > 0.0) {
+                painter->drawRoundedRect(groove, grooveR, grooveR);
+            } else {
+                painter->drawRect(groove);
+            }
         }
 
         // Floating capsule thumb that smoothly widens on hover/press
