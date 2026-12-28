@@ -1131,6 +1131,7 @@ private slots:
             { DisplayDensity::Comfortable, 40 },
         };
 
+        style->setTabBarStyle(TabBarStyle::Card);
         for (const auto &c : cases) {
             style->setDisplayDensity(c.density);
             QStyleOptionButton btnOpt;
@@ -2256,6 +2257,28 @@ private slots:
 
         // 3. Verify unpolish cleanly detaches viewport event filter
         style->unpolish(&tree);
+    }
+
+    void testV043LargeSwissTypographyScale()
+    {
+        auto style = std::make_unique<KuteStyle>();
+        const ThemeSettings ts;
+        style->setTextureSettings(ts.texture);
+        style->setDisplayDensity(DisplayDensity::Comfortable);
+        style->setTabBarStyle(TabBarStyle::Underline);
+
+        // Pivot tabs in Swiss Flat Comfortable density are tall typographic headers (>= 48px)
+        QStyleOptionTab tabOpt;
+        tabOpt.text = QStringLiteral("SYSTEM");
+        const QSize pivotSz = style->sizeFromContents(QStyle::CT_TabBarTab, &tabOpt, QSize(50, 16), nullptr);
+        QVERIFY(pivotSz.height() >= 48);
+
+        // Compare against Card tab height (40px): Pivot header is noticeably taller and wider
+        style->setTabBarStyle(TabBarStyle::Card);
+        const QSize cardSz = style->sizeFromContents(QStyle::CT_TabBarTab, &tabOpt, QSize(50, 16), nullptr);
+        QCOMPARE(cardSz.height(), 40);
+        QVERIFY(pivotSz.height() > cardSz.height());
+        QVERIFY(pivotSz.width() > cardSz.width());
     }
 };
 

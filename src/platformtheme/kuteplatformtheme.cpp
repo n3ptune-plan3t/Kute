@@ -573,13 +573,27 @@ void KutePlatformTheme::readSettings()
     const QFont sysFont = QGenericUnixTheme::font(SystemFont) ? *QGenericUnixTheme::font(SystemFont) : QFont();
     const QFont fixFont = QGenericUnixTheme::font(FixedFont) ? *QGenericUnixTheme::font(FixedFont) : QFont(QStringLiteral("monospace"));
 
-    m_generalFont = parseFontOrFallback(m_settings.generalFont, sysFont);
+    QFont comfortableBase = sysFont;
+    if (m_settings.generalFont.trimmed().isEmpty()
+        && m_settings.displayDensity == DisplayDensity::Comfortable
+        && comfortableBase.pointSizeF() > 0.0
+        && comfortableBase.pointSizeF() < 11.0) {
+        comfortableBase.setPointSizeF(11.0);
+    }
+    m_generalFont = parseFontOrFallback(m_settings.generalFont, comfortableBase);
     m_fixedFont = parseFontOrFallback(m_settings.fixedFont, fixFont);
     m_serifFont = parseFontOrFallback(m_settings.serifFont, QFont(QStringLiteral("serif")));
     m_menuFont = parseFontOrFallback(m_settings.menuFont, m_generalFont);
     m_smallFont = parseFontOrFallback(m_settings.smallFont, m_generalFont);
     m_toolbarFont = parseFontOrFallback(m_settings.toolbarFont, m_generalFont);
-    m_titleBarFont = parseFontOrFallback(m_settings.titleBarFont, m_generalFont);
+    QFont defaultTitle = m_generalFont;
+    if (m_settings.titleBarFont.trimmed().isEmpty() && m_settings.texture.cornerRadius <= 0) {
+        if (defaultTitle.pointSizeF() > 0.0) {
+            defaultTitle.setPointSizeF(qBound(12.5, defaultTitle.pointSizeF() * 1.32, 20.0));
+        }
+        defaultTitle.setWeight(QFont::Light);
+    }
+    m_titleBarFont = parseFontOrFallback(m_settings.titleBarFont, defaultTitle);
 
     auto syncSub = [&](const QString &alias, const QString &family) {
         QFont::removeSubstitutions(alias);
