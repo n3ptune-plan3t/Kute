@@ -587,11 +587,11 @@ void KutePlatformTheme::readSettings()
     m_smallFont = parseFontOrFallback(m_settings.smallFont, m_generalFont);
     m_toolbarFont = parseFontOrFallback(m_settings.toolbarFont, m_generalFont);
     QFont defaultTitle = m_generalFont;
-    if (m_settings.titleBarFont.trimmed().isEmpty() && m_settings.texture.cornerRadius <= 0) {
+    if (m_settings.titleBarFont.trimmed().isEmpty()) {
         if (defaultTitle.pointSizeF() > 0.0) {
             defaultTitle.setPointSizeF(qBound(12.5, defaultTitle.pointSizeF() * 1.32, 20.0));
         }
-        defaultTitle.setWeight(QFont::Light);
+        defaultTitle.setWeight(QFont::DemiBold);
     }
     m_titleBarFont = parseFontOrFallback(m_settings.titleBarFont, defaultTitle);
 

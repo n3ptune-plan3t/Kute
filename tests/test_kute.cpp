@@ -1152,7 +1152,7 @@ private slots:
         // 1. Verify 0.4.0 Swiss Flat defaults (pure monochrome canvas, zero sheen/shadows/glow)
         const TextureSettings defaults;
         QCOMPARE(defaults.surfaceTintStrength, 0.0);
-        QVERIFY(!defaults.wellInnerShadows);
+        QVERIFY(defaults.wellInnerShadows);
         QVERIFY(defaults.pointerGlow);
 
         // 2. Verify critically damped spring curve monotonicity & zero overshoot
@@ -1741,12 +1741,12 @@ private slots:
         // 1. Verify 0.4.0 Swiss Flat defaults
         const ThemeSettings ts;
         QCOMPARE(ts.texture.type, TextureType::None);
-        QCOMPARE(ts.texture.cornerRadius, 0);
-        QCOMPARE(ts.texture.scrollbarRadius, 0);
+        QCOMPARE(ts.texture.cornerRadius, 4);
+        QCOMPARE(ts.texture.scrollbarRadius, 4);
         QCOMPARE(ts.texture.borderContrast, 1.15);
-        QCOMPARE(ts.texture.sheenStrength, 0.0);
+        QVERIFY(qAbs(ts.texture.sheenStrength - 0.04) < 0.001);
         QCOMPARE(ts.texture.surfaceTintStrength, 0.0);
-        QVERIFY(!ts.texture.wellInnerShadows);
+        QVERIFY(ts.texture.wellInnerShadows);
         QVERIFY(ts.texture.pointerGlow);
         QCOMPARE(ts.texture.gradientMode, GradientFillMode::None);
         QCOMPARE(ts.texture.gradientStrength, 0.0);
@@ -1964,14 +1964,14 @@ private slots:
     {
         // 1. Verify 0.4.1 tablet-with-touchpad defaults
         const ThemeSettings ts;
-        QCOMPARE(ts.displayDensity, DisplayDensity::Comfortable);
+        QCOMPARE(ts.displayDensity, DisplayDensity::Default);
         QVERIFY(ts.texture.pointerGlow);
-        QCOMPARE(ts.texture.cornerRadius, 0);
+        QCOMPARE(ts.texture.cornerRadius, 4);
         QCOMPARE(ts.tabBarStyle, TabBarStyle::Underline);
 
         auto style = std::make_unique<KuteStyle>();
         style->setTextureSettings(ts.texture);
-        style->setDisplayDensity(ts.displayDensity);
+        style->setDisplayDensity(DisplayDensity::Comfortable);
         style->setTabBarStyle(ts.tabBarStyle);
 
         // Verify 40px tablet-friendly hit targets & 22px indicators under Comfortable default
@@ -2279,6 +2279,125 @@ private slots:
         QCOMPARE(cardSz.height(), 40);
         QVERIFY(pivotSz.height() > cardSz.height());
         QVERIFY(pivotSz.width() > cardSz.width());
+    }
+
+    void testV050NonDestructiveConfigMigrationAndHigV12()
+    {
+        // 1. Verify HIG v1.2 defaults
+        const ThemeSettings def;
+        QCOMPARE(def.configVersion, ThemeSettings::kCurrentConfigVersion);
+        QCOMPARE(def.displayDensity, DisplayDensity::Default);
+        QCOMPARE(def.tabBarStyle, TabBarStyle::Underline);
+        QCOMPARE(def.texture.type, TextureType::None);
+        QCOMPARE(def.texture.cornerRadius, 4);
+        QCOMPARE(def.texture.scrollbarRadius, 4);
+        QVERIFY(qAbs(def.texture.sheenStrength - 0.04) < 0.001);
+        QVERIFY(def.texture.wellInnerShadows);
+        QVERIFY(def.texture.pointerGlow);
+        QCOMPARE(def.texture.seasonalEffect, SeasonalEffect::None);
+        QCOMPARE(def.texture.animationDurationMs, 100);
+
+        // 2. Non-destructive one-time migration from legacy kute.conf (no config_version)
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QByteArray prevEnv = qgetenv("KUTE_CONFIG_DIR");
+        qputenv("KUTE_CONFIG_DIR", tmp.path().toUtf8());
+
+        const QString cfgFile = tmp.filePath(QStringLiteral("kute.conf"));
+        {
+            QFile f(cfgFile);
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Text));
+            f.write(
+                "[Appearance]\n"
+                "color_scheme_path=/usr/share/kute/colors/KuteLight.colors\n"
+                "custom_palette=true\n"
+                "icon_theme=breeze\n"
+                "style=Kute\n"
+                "[Cursor]\n"
+                "size=24\n"
+                "theme=Notwaita-Gray\n"
+                "[Fonts]\n"
+                "general=\"Calma Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,129,,0,0\"\n"
+                "hinting=hintslight\n"
+                "lift_regular_to_medium=true\n"
+                "subpixel_rgb=none\n"
+                "sync_fontconfig=true\n"
+                "[Gtk]\n"
+                "sync_with_kute=false\n"
+                "cursor_theme=Notwaita-Gray\n"
+                "[Interface]\n"
+                "display_density=1\n"
+                "reduced_motion=true\n"
+                "tab_bar_style=3\n"
+                "wheel_scroll_lines=5\n"
+                "[Texture]\n"
+                "corner_radius=0\n"
+                "gradient_mode=radial\n"
+                "gradient_strength=0.06\n"
+                "seasonal_effect=winter_frost\n"
+                "sheen_strength=0.12\n"
+                "type=brushed_metal\n"
+                "well_inner_shadows=false\n"
+            );
+        }
+
+        const ThemeSettings migrated = Config::load();
+        // Changed HIG v1.2 UI keys were automatically upgraded:
+        QCOMPARE(migrated.configVersion, ThemeSettings::kCurrentConfigVersion);
+        QCOMPARE(migrated.displayDensity, DisplayDensity::Default);
+        QCOMPARE(migrated.tabBarStyle, TabBarStyle::Underline);
+        QCOMPARE(migrated.reducedMotion, false);
+        QCOMPARE(migrated.texture.type, TextureType::None);
+        QCOMPARE(migrated.texture.cornerRadius, 4);
+        QCOMPARE(migrated.texture.seasonalEffect, SeasonalEffect::None);
+        QCOMPARE(migrated.texture.gradientMode, GradientFillMode::None);
+        QVERIFY(qAbs(migrated.texture.sheenStrength - 0.04) < 0.001);
+        QVERIFY(migrated.texture.wellInnerShadows);
+
+        // Untouched user preferences were 100% preserved:
+        QCOMPARE(migrated.colorSchemePath, QStringLiteral("/usr/share/kute/colors/KuteLight.colors"));
+        QCOMPARE(migrated.iconTheme, QStringLiteral("breeze"));
+        QCOMPARE(migrated.cursorTheme, QStringLiteral("Notwaita-Gray"));
+        QCOMPARE(migrated.cursorSize, 24);
+        QVERIFY(migrated.generalFont.startsWith(QStringLiteral("Calma Sans,10")));
+        QCOMPARE(migrated.fontLiftRegularToMedium, true);
+        QCOMPARE(migrated.fontSubpixelRgb, QStringLiteral("none"));
+        QCOMPARE(migrated.gtk.syncWithKute, false);
+        QCOMPARE(migrated.wheelScrollLines, 5);
+
+        // 3. Subsequent user edits after migration must NEVER be overwritten again
+        ThemeSettings userEdit = migrated;
+        userEdit.texture.cornerRadius = 0;
+        userEdit.displayDensity = DisplayDensity::Comfortable;
+        userEdit.reducedMotion = true;
+        QVERIFY(Config::save(userEdit));
+
+        const ThemeSettings reloaded = Config::load();
+        QCOMPARE(reloaded.texture.cornerRadius, 0);
+        QCOMPARE(reloaded.displayDensity, DisplayDensity::Comfortable);
+        QCOMPARE(reloaded.reducedMotion, true);
+        QCOMPARE(reloaded.cursorTheme, QStringLiteral("Notwaita-Gray"));
+
+        if (prevEnv.isEmpty()) {
+            qunsetenv("KUTE_CONFIG_DIR");
+        } else {
+            qputenv("KUTE_CONFIG_DIR", prevEnv);
+        }
+
+        // 4. Verify HIG v1.2 default Pivot height (40px) & button height (36px)
+        auto style = std::make_unique<KuteStyle>();
+        style->setTextureSettings(def.texture);
+        style->setDisplayDensity(DisplayDensity::Default);
+        style->setTabBarStyle(TabBarStyle::Underline);
+        QStyleOptionTab tabOpt;
+        tabOpt.text = QStringLiteral("Overview");
+        const QSize pivotDefault = style->sizeFromContents(QStyle::CT_TabBarTab, &tabOpt, QSize(50, 16), nullptr);
+        QVERIFY(pivotDefault.height() >= 40);
+        QStyleOptionButton btnOpt;
+        btnOpt.text = QStringLiteral("Save");
+        const QSize btnDefault = style->sizeFromContents(QStyle::CT_PushButton, &btnOpt, QSize(40, 16), nullptr);
+        QCOMPARE(btnDefault.height(), 36);
+        QVERIFY(btnDefault.width() >= 88);
     }
 };
 

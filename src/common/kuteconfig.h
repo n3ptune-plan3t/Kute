@@ -108,12 +108,12 @@ struct TextureSettings {
     QMap<unsigned int, TextureProfile> surfaceOverrides;
 
     unsigned int surfaceMask = SurfaceWindow | SurfaceControls | SurfaceMenus | SurfaceToolbars;
-    int cornerRadius = 0;                                 // 0 (Swiss Flat sharp) .. 14 (rounded)
-    int scrollbarRadius = 0;                              // 0 (Swiss Flat sharp) .. 10 (pill)
-    qreal borderContrast = 1.15;                          // Crisp structural border contrast
-    qreal sheenStrength = 0.0;                            // Off in Swiss Flat
-    qreal surfaceTintStrength = 0.0;                      // 0.0 monochrome canvas; vivid accent reserved for active/selected states
-    bool wellInnerShadows = false;                        // Off in Swiss Flat
+    int cornerRadius = 4;                                 // HIG v1.2 radius.sm = 4 px (0 = sharp .. 14 = rounded)
+    int scrollbarRadius = 4;                              // HIG v1.2 12 px track / 8 px thumb
+    qreal borderContrast = 1.15;                          // HIG v1.2 >= 3.0:1 WCAG border.crisp
+    qreal sheenStrength = 0.04;                           // HIG v1.2 lightly sculpted 3-5% micro-gradient + top glint
+    qreal surfaceTintStrength = 0.0;                      // 0.0 clean single-plane neutral canvas
+    bool wellInnerShadows = true;                         // HIG v1.2 Tier 0 recessed input wells
     bool pointerGlow = true;                              // Pointer-following tile illumination (zero idle CPU)
     GradientFillMode gradientMode = GradientFillMode::None;
     qreal gradientStrength = 0.0;
@@ -136,7 +136,7 @@ struct TextureSettings {
 
     // Micro-animations (automatically disabled if reducedMotion or AnimationDurationFactor == 0)
     bool enableAnimations = true;
-    int animationDurationMs = 80;
+    int animationDurationMs = 100; // HIG v1.2 two-phase: 60 ms press / 100 ms release / 80 ms hover
 
     TextureProfile profileForSurface(TextureSurfaceFlag flag) const
     {
@@ -156,6 +156,9 @@ struct TextureSettings {
 };
 
 struct ThemeSettings {
+    static constexpr int kCurrentConfigVersion = 5;
+    int configVersion = kCurrentConfigVersion;
+
     // Appearance
     QString style = QStringLiteral("Kute");
     bool customPalette = false;
@@ -203,7 +206,7 @@ struct ThemeSettings {
     bool showShortcutsInContextMenus = true;
     bool hoverEffect = true;
     bool preventUnfocusedWheelScroll = true;
-    DisplayDensity displayDensity = DisplayDensity::Comfortable;
+    DisplayDensity displayDensity = DisplayDensity::Default; // HIG v1.2 Spacious 36 px controls / 40 px rows
     TabBarStyle tabBarStyle = TabBarStyle::Underline;
     bool reducedMotion = false;
     bool highContrast = false;

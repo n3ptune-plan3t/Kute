@@ -243,7 +243,14 @@ QString Config::surfaceFlagToKey(TextureSurfaceFlag flag)
 ThemeSettings Config::load()
 {
     ThemeSettings s;
-    QSettings ini(configFile(), QSettings::IniFormat);
+    const QString cfgPath = configFile();
+    const bool cfgExists = QFileInfo::exists(cfgPath);
+    QSettings ini(cfgPath, QSettings::IniFormat);
+
+    ini.beginGroup(QStringLiteral("General"));
+    const int loadedVersion = ini.value(QStringLiteral("config_version"), 0).toInt();
+    ini.endGroup();
+    s.configVersion = loadedVersion;
 
     ini.beginGroup(QStringLiteral("Appearance"));
     s.style = ini.value(QStringLiteral("style"), s.style).toString();
@@ -389,6 +396,74 @@ ThemeSettings Config::load()
     s.gtk.enableEventSounds = ini.value(QStringLiteral("enable_event_sounds"), s.gtk.enableEventSounds).toBool();
     ini.endGroup();
 
+    // Non-destructive one-time migration to HIG v1.2 (config_version = 5):
+    // Overrides only the changed HIG v1.2 UI/surface keys while preserving every
+    // untouched user preference (fonts, cursor, icon theme, color scheme, GTK opt-out,
+    // shortcuts, wheel scroll lines, per-app overrides, etc.).
+    if (cfgExists && loadedVersion < ThemeSettings::kCurrentConfigVersion) {
+        const ThemeSettings defaults;
+        s.displayDensity = defaults.displayDensity;
+        s.tabBarStyle = defaults.tabBarStyle;
+        s.hoverEffect = defaults.hoverEffect;
+        s.reducedMotion = defaults.reducedMotion;
+        s.texture.type = defaults.texture.type;
+        s.texture.cornerRadius = defaults.texture.cornerRadius;
+        s.texture.scrollbarRadius = defaults.texture.scrollbarRadius;
+        s.texture.borderContrast = defaults.texture.borderContrast;
+        s.texture.sheenStrength = defaults.texture.sheenStrength;
+        s.texture.surfaceTintStrength = defaults.texture.surfaceTintStrength;
+        s.texture.wellInnerShadows = defaults.texture.wellInnerShadows;
+        s.texture.pointerGlow = defaults.texture.pointerGlow;
+        s.texture.gradientMode = defaults.texture.gradientMode;
+        s.texture.gradientStrength = defaults.texture.gradientStrength;
+        s.texture.seasonalEffect = defaults.texture.seasonalEffect;
+        s.texture.seasonalSnowCap = defaults.texture.seasonalSnowCap;
+        s.texture.seasonalCornerFrost = defaults.texture.seasonalCornerFrost;
+        s.texture.blurBehindMenus = defaults.texture.blurBehindMenus;
+        s.texture.blurBehindWindows = defaults.texture.blurBehindWindows;
+        s.texture.menuOpacity = defaults.texture.menuOpacity;
+        s.texture.windowOpacity = defaults.texture.windowOpacity;
+        s.texture.enableAnimations = defaults.texture.enableAnimations;
+        s.texture.animationDurationMs = defaults.texture.animationDurationMs;
+        s.configVersion = ThemeSettings::kCurrentConfigVersion;
+
+        if (ini.isWritable()) {
+            ini.beginGroup(QStringLiteral("General"));
+            ini.setValue(QStringLiteral("config_version"), ThemeSettings::kCurrentConfigVersion);
+            ini.endGroup();
+
+            ini.beginGroup(QStringLiteral("Interface"));
+            ini.setValue(QStringLiteral("display_density"), static_cast<int>(s.displayDensity));
+            ini.setValue(QStringLiteral("tab_bar_style"), static_cast<int>(s.tabBarStyle));
+            ini.setValue(QStringLiteral("hover_effect"), s.hoverEffect);
+            ini.setValue(QStringLiteral("reduced_motion"), s.reducedMotion);
+            ini.endGroup();
+
+            ini.beginGroup(QStringLiteral("Texture"));
+            ini.setValue(QStringLiteral("type"), textureTypeToString(s.texture.type));
+            ini.setValue(QStringLiteral("corner_radius"), s.texture.cornerRadius);
+            ini.setValue(QStringLiteral("scrollbar_radius"), s.texture.scrollbarRadius);
+            ini.setValue(QStringLiteral("border_contrast"), s.texture.borderContrast);
+            ini.setValue(QStringLiteral("sheen_strength"), s.texture.sheenStrength);
+            ini.setValue(QStringLiteral("surface_tint_strength"), s.texture.surfaceTintStrength);
+            ini.setValue(QStringLiteral("well_inner_shadows"), s.texture.wellInnerShadows);
+            ini.setValue(QStringLiteral("pointer_glow"), s.texture.pointerGlow);
+            ini.setValue(QStringLiteral("gradient_mode"), gradientModeToString(s.texture.gradientMode));
+            ini.setValue(QStringLiteral("gradient_strength"), s.texture.gradientStrength);
+            ini.setValue(QStringLiteral("seasonal_effect"), seasonalEffectToString(s.texture.seasonalEffect));
+            ini.setValue(QStringLiteral("seasonal_snow_cap"), s.texture.seasonalSnowCap);
+            ini.setValue(QStringLiteral("seasonal_corner_frost"), s.texture.seasonalCornerFrost);
+            ini.setValue(QStringLiteral("blur_behind_menus"), s.texture.blurBehindMenus);
+            ini.setValue(QStringLiteral("blur_behind_windows"), s.texture.blurBehindWindows);
+            ini.setValue(QStringLiteral("menu_opacity"), s.texture.menuOpacity);
+            ini.setValue(QStringLiteral("window_opacity"), s.texture.windowOpacity);
+            ini.setValue(QStringLiteral("enable_animations"), s.texture.enableAnimations);
+            ini.setValue(QStringLiteral("animation_duration_ms"), s.texture.animationDurationMs);
+            ini.endGroup();
+            ini.sync();
+        }
+    }
+
     return s;
 }
 
@@ -436,6 +511,10 @@ bool Config::save(const ThemeSettings &s)
 {
     QDir().mkpath(configDir());
     QSettings ini(configFile(), QSettings::IniFormat);
+
+    ini.beginGroup(QStringLiteral("General"));
+    ini.setValue(QStringLiteral("config_version"), ThemeSettings::kCurrentConfigVersion);
+    ini.endGroup();
 
     ini.beginGroup(QStringLiteral("Appearance"));
     ini.setValue(QStringLiteral("style"), s.style);

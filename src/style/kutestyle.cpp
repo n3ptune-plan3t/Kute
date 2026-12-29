@@ -75,6 +75,15 @@ inline qreal scaledRadius(qreal radius, qreal delta)
     return qMax(0.0, radius - delta);
 }
 
+// HIG v1.2 concentric corner math: radius.inner = max(2 px, radius.outer - padding)
+inline qreal concentricRadius(qreal outerRadius, qreal padding)
+{
+    if (outerRadius <= 0.0) {
+        return 0.0;
+    }
+    return qMax(2.0, outerRadius - padding);
+}
+
 inline QPainterPath roundedRectPath(const QRectF &r, qreal radius)
 {
     QPainterPath path;
@@ -1142,6 +1151,13 @@ void KuteStyle::drawPrimitive(PrimitiveElement element,
             paintPointerGlow(painter, r, path, widget, pal, 0.90, isDark);
             paintPointerBorderGlow(painter, r, path, widget, pal, 0.85, isDark, isSwissFlat ? penW * 2.0 : penW);
         }
+        if (selected && r.height() >= 20.0 && r.width() >= 48.0) {
+            // HIG v1.2 active sidebar/list leading 3 px accent bar
+            const QRectF barRect(r.left() + 1.0, r.top() + 4.0, 3.0, qMax(8.0, r.height() - 8.0));
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(accentColor(pal));
+            painter->drawRoundedRect(barRect, itemR > 0.0 ? 1.5 : 0.0, itemR > 0.0 ? 1.5 : 0.0);
+        }
         if (selected) {
             m_texture.paintWinterFrostOverlay(painter, r, path, isDark, true, true, false, true);
         }
@@ -1465,11 +1481,24 @@ void KuteStyle::drawControl(ControlElement element,
         painter->setRenderHint(QPainter::Antialiasing, true);
 
         if (m_tabBarStyle == TabBarStyle::Underline) {
+            const bool isDarkTab = pal.color(QPalette::Window).lightnessF() < 0.5;
+            // HIG v1.2 Pivot baseline: subtle 1 px bottom hairline (promoted in high contrast)
+            QColor baseRule = borderColor(pal, 0.0, 0.0, true);
+            if (!m_texture.highContrast()) {
+                baseRule.setAlphaF(isDarkTab ? 0.42 : 0.36);
+            }
+            painter->setPen(QPen(baseRule, penW));
+            if (tab->shape == QTabBar::RoundedSouth || tab->shape == QTabBar::TriangularSouth) {
+                painter->drawLine(QPointF(r.left(), r.top()), QPointF(r.right(), r.top()));
+            } else if (tab->shape != QTabBar::RoundedWest && tab->shape != QTabBar::TriangularWest
+                       && tab->shape != QTabBar::RoundedEast && tab->shape != QTabBar::TriangularEast) {
+                painter->drawLine(QPointF(r.left(), r.bottom()), QPointF(r.right(), r.bottom()));
+            }
             if (hovered && !selected) {
                 QColor hFill = mix(pal.color(QPalette::Window), pal.color(QPalette::WindowText), 0.05);
                 painter->fillPath(path, hFill);
-                paintPointerGlow(painter, r, path, widget, pal, 0.85, pal.color(QPalette::Window).lightnessF() < 0.5);
-                paintPointerBorderGlow(painter, r, path, widget, pal, 0.70, pal.color(QPalette::Window).lightnessF() < 0.5,
+                paintPointerGlow(painter, r, path, widget, pal, 0.85, isDarkTab);
+                paintPointerBorderGlow(painter, r, path, widget, pal, 0.65, isDarkTab,
                                        radius <= 0.5 ? penW * 2.0 : penW);
             }
             if (selected) {
@@ -1479,21 +1508,21 @@ void KuteStyle::drawControl(ControlElement element,
                 switch (tab->shape) {
                 case QTabBar::RoundedSouth:
                 case QTabBar::TriangularSouth:
-                    bar = QRectF(r.left() + 4.0, r.top() + 0.5, qMax(0.0, r.width() - 8.0), 2.5);
+                    bar = QRectF(r.left() + 4.0, r.top() + 0.5, qMax(0.0, r.width() - 8.0), 3.0);
                     break;
                 case QTabBar::RoundedWest:
                 case QTabBar::TriangularWest:
-                    bar = QRectF(r.right() - 3.0, r.top() + 4.0, 2.5, qMax(0.0, r.height() - 8.0));
+                    bar = QRectF(r.right() - 3.5, r.top() + 4.0, 3.0, qMax(0.0, r.height() - 8.0));
                     break;
                 case QTabBar::RoundedEast:
                 case QTabBar::TriangularEast:
-                    bar = QRectF(r.left() + 0.5, r.top() + 4.0, 2.5, qMax(0.0, r.height() - 8.0));
+                    bar = QRectF(r.left() + 0.5, r.top() + 4.0, 3.0, qMax(0.0, r.height() - 8.0));
                     break;
                 default: // North
                     bar = QRectF(r.left() + 4.0, r.bottom() - 3.0, qMax(0.0, r.width() - 8.0), 3.0);
                     break;
                 }
-                painter->drawRoundedRect(bar, tabRadius <= 0.0 ? 0.0 : 1.25, tabRadius <= 0.0 ? 0.0 : 1.25);
+                painter->drawRoundedRect(bar, tabRadius <= 0.0 ? 0.0 : 1.5, tabRadius <= 0.0 ? 0.0 : 1.5);
             }
             painter->restore();
             return;
@@ -1533,7 +1562,7 @@ void KuteStyle::drawControl(ControlElement element,
             painter->fillPath(trackPath, trackFill);
             if (selected) {
                 const QRectF inner = segTrack.adjusted(2.0, 2.0, -2.0, -2.0);
-                const qreal innerR = qMax(0.0, scaledRadius(radius, 1.0) - 2.0);
+                const qreal innerR = concentricRadius(radius, 2.0);
                 const QPainterPath innerPath = roundedRectPath(inner, innerR);
                 const QColor fill = pal.color(QPalette::Base);
                 painter->fillPath(innerPath, m_texture.makeGradientBrush(inner, fill, false, 0.70));
@@ -1603,34 +1632,28 @@ void KuteStyle::drawControl(ControlElement element,
             return;
         }
         if (tab && m_tabBarStyle == TabBarStyle::Underline) {
+            // HIG v1.2 Pivot header: SemiBold (600) active text.primary; Medium (500) inactive text.secondary
             const bool selected = tab->state & State_Selected;
             const bool hovered = tab->state & State_MouseOver;
-            const bool isSwissFlat = (radius <= 0.5
-                                      && m_texture.settings().sheenStrength <= 0.001
-                                      && !m_texture.settings().wellInnerShadows);
             QStyleOptionTab modTab(*tab);
-            if (!selected) {
+            if (!selected && !hovered) {
                 QColor fg = pal.color(QPalette::WindowText);
-                fg.setAlphaF(hovered ? 0.78 : 0.42);
+                fg.setAlphaF(m_texture.highContrast() ? 0.85 : 0.68);
                 modTab.palette.setColor(QPalette::WindowText, fg);
                 modTab.palette.setColor(QPalette::ButtonText, fg);
                 modTab.palette.setColor(QPalette::Text, fg);
             }
-            if (isSwissFlat) {
-                const qreal pivotScale = (m_displayDensity == DisplayDensity::Compact) ? 1.15 : 1.42;
-                const QFont pf = swissTypoFont(painter->font(), pivotScale,
-                                               selected ? QFont::Normal : QFont::Light, 98.0);
-                painter->save();
-                painter->setFont(pf);
-                modTab.fontMetrics = QFontMetrics(pf);
-                QProxyStyle::drawControl(element, &modTab, painter, widget);
-                painter->restore();
-                return;
-            }
-            if (!selected) {
-                QProxyStyle::drawControl(element, &modTab, painter, widget);
-                return;
-            }
+            const qreal pivotScale = (m_displayDensity == DisplayDensity::Compact)
+                                         ? 1.04
+                                         : (m_displayDensity == DisplayDensity::Comfortable ? 1.24 : 1.10);
+            const QFont pf = swissTypoFont(painter->font(), pivotScale,
+                                           selected ? QFont::DemiBold : QFont::Medium, 99.0);
+            painter->save();
+            painter->setFont(pf);
+            modTab.fontMetrics = QFontMetrics(pf);
+            QProxyStyle::drawControl(element, &modTab, painter, widget);
+            painter->restore();
+            return;
         }
         break;
     }
@@ -2358,29 +2381,18 @@ void KuteStyle::drawComplexControl(ComplexControl control,
             const int headerBottom = hasCheck ? qMax(labelRect.bottom(), checkRect.bottom()) : labelRect.bottom();
             cardRect.setTop(qMax(cardRect.top(), qreal(headerBottom) + 5.0));
         }
-        const bool isSwissFlat = (radius <= 0.5
-                                  && m_texture.settings().sheenStrength <= 0.001
-                                  && !m_texture.settings().wellInnerShadows);
         const QRectF fr = TextureEngine::snappedRect(cardRect, painter);
-        const QPainterPath path = roundedRectPath(fr, radius);
 
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, true);
-        if (isSwissFlat) {
-            // Content-before-chrome: clean top hairline divider below the large typographic header
-            QColor ruleCol = borderColor(pal, 0.0, 0.0, enabled);
-            ruleCol.setAlphaF(isDark ? 0.55 : 0.45);
-            painter->setPen(QPen(ruleCol, penW));
-            painter->drawLine(QPointF(fr.left(), fr.top()), QPointF(fr.right(), fr.top()));
-        } else {
-            const QColor cardBg = isDark
-                                      ? mix(pal.color(QPalette::Window), pal.color(QPalette::Button), 0.32)
-                                      : mix(pal.color(QPalette::Window), pal.color(QPalette::Base), 0.55);
-            painter->fillPath(path, cardBg);
-            m_texture.paintSurfaceTexture(painter, fr, SurfaceWindow, cardBg, path, 0.95, widget, &pal);
-            painter->setPen(QPen(borderColor(pal, 0.0, 0.0, enabled), penW));
-            painter->drawPath(path);
+        // HIG v1.2 Axiom 2 (One Plane for Content, No Box Inside Box):
+        // Open single-plane grouping with a 1 px border.subtle hairline below the section header.
+        QColor ruleCol = borderColor(pal, 0.0, 0.0, enabled);
+        if (!m_texture.highContrast()) {
+            ruleCol.setAlphaF(isDark ? 0.50 : 0.42);
         }
+        painter->setPen(QPen(ruleCol, penW));
+        painter->drawLine(QPointF(fr.left(), fr.top()), QPointF(fr.right(), fr.top()));
 
         if (hasCheck && checkRect.isValid()) {
             QStyleOptionButton chkOpt;
@@ -2390,17 +2402,15 @@ void KuteStyle::drawComplexControl(ComplexControl control,
         }
 
         if (!gb->text.isEmpty()) {
-            QFont f = painter->font();
-            if (isSwissFlat) {
-                const qreal gbScale = (m_displayDensity == DisplayDensity::Compact) ? 1.12 : 1.32;
-                f = swissTypoFont(f, gbScale, QFont::Light, 99.0);
-            } else {
-                f.setBold(true);
-            }
+            // HIG v1.2 type.title.section: 16 px / 1.14x SemiBold (600)
+            const qreal gbScale = (m_displayDensity == DisplayDensity::Compact)
+                                      ? 1.08
+                                      : (m_displayDensity == DisplayDensity::Comfortable ? 1.24 : 1.14);
+            const QFont f = swissTypoFont(painter->font(), gbScale, QFont::DemiBold, 99.5);
             painter->setFont(f);
-            const QRect wideLabelRect = labelRect.adjusted(0, isSwissFlat ? -4 : 0,
+            const QRect wideLabelRect = labelRect.adjusted(0, -3,
                                                            qMax(24, frameRect.right() - labelRect.right()),
-                                                           isSwissFlat ? 2 : 0);
+                                                           2);
             drawItemText(painter, wideLabelRect,
                          visualAlignment(gb->direction, gb->textAlignment) | Qt::TextShowMnemonic,
                          pal, enabled, gb->text, QPalette::WindowText);
@@ -2670,13 +2680,10 @@ QSize KuteStyle::sizeFromContents(ContentsType type,
         sz.setHeight(qMax(size.height() + vPad * 2, compact ? 24 : (comfy ? 28 : 26)));
     } else if (type == CT_TabBarTab) {
         const int tabPad = compact ? 10 : (comfy ? 14 : 13);
-        const bool isSwissFlat = (m_texture.settings().cornerRadius <= 0
-                                  && m_texture.settings().sheenStrength <= 0.001
-                                  && !m_texture.settings().wellInnerShadows);
-        if (m_tabBarStyle == TabBarStyle::Underline && isSwissFlat) {
-            const qreal pivotScale = compact ? 1.15 : 1.42;
+        if (m_tabBarStyle == TabBarStyle::Underline) {
+            const qreal pivotScale = compact ? 1.04 : (comfy ? 1.24 : 1.10);
             const QFont baseF = widget ? widget->font() : QApplication::font();
-            const QFont pf = swissTypoFont(baseF, pivotScale, QFont::Normal, 98.0);
+            const QFont pf = swissTypoFont(baseF, pivotScale, QFont::DemiBold, 99.0);
             const QFontMetrics pfm(pf);
             int textW = size.width();
             if (const auto *tab = qstyleoption_cast<const QStyleOptionTab *>(option)) {
@@ -2690,7 +2697,7 @@ QSize KuteStyle::sizeFromContents(ContentsType type,
                     }
                 }
             }
-            const int pivotMinH = compact ? 32 : (comfy ? 48 : 42);
+            const int pivotMinH = compact ? 32 : (comfy ? 48 : 40);
             sz.setWidth(qMax(sz.width(), textW + tabPad * 2));
             sz.setHeight(qMax(qMax(sz.height(), pfm.height() + 14), pivotMinH));
         } else {

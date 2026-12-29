@@ -103,7 +103,7 @@ void KuteAnimator::recordPress(const QWidget *widget, const QPointF &localPos, c
             m_pressAnchor.remove(widget);
         });
     }
-    const int pressMs = (m_durationMs > 0) ? qMin(85, m_durationMs) : 0;
+    const int pressMs = (m_durationMs > 0) ? qMin(60, m_durationMs) : 0;
     updateChannel(m_press, widget, true, pressMs, false);
 }
 
@@ -112,8 +112,8 @@ void KuteAnimator::recordRelease(const QWidget *widget)
     if (!widget || !m_press.contains(widget)) {
         return;
     }
-    const int releaseMs = (m_durationMs > 0) ? qBound(140, qRound(m_durationMs * 1.55), 260) : 0;
-    updateChannel(m_press, widget, false, releaseMs, true);
+    const int releaseMs = (m_durationMs > 0) ? qBound(90, m_durationMs, 140) : 0;
+    updateChannel(m_press, widget, false, releaseMs, false);
 }
 
 qreal KuteAnimator::pressProgress(const QWidget *widget, bool currentlyPressed)
